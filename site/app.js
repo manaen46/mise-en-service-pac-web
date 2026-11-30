@@ -135,7 +135,7 @@ async function kvGet(k){try{const d=await idb();return await new Promise(res=>{c
 async function kvPut(k,v){try{const d=await idb();await new Promise(res=>{const tx=d.transaction("kv","readwrite");tx.objectStore("kv").put(v,k);tx.oncomplete=res;tx.onerror=res})}catch(e){}}
 async function kvDel(k){try{const d=await idb();await new Promise(res=>{const tx=d.transaction("kv","readwrite");tx.objectStore("kv").delete(k);tx.oncomplete=res;tx.onerror=res})}catch(e){}}
 
-function blankCfg(){return{id:"cfg",ent:{id:"ent",nom:"",adresse:"",siret:"",attCap:"",tel:"",mail:"",logo:null},techs:[],dets:[],sigTech:null,defTech:"",defDet:""}}
+function blankCfg(){return{id:"cfg",ent:{id:"ent",nom:"",adresse:"",siret:"",attCap:"",tel:"",mail:"",logo:null},techs:[],dets:[],sigTech:null,defTech:"",defDet:"",trait:{id:"trait",nom:"",ph:[]}}}
 let CFG=blankCfg(),INDEX=[],C=null,saveT=null,cfgT=null;
 function summary(c){return{id:c.id,nom:c.nom,client:c.clientNom,adresse:c.siteAdr||c.clientAdr,nb:c.pacs.length,ok:c.pacs.filter(p=>status(p,c).ok).length,exemple:!!c.exemple,maj:Date.now()}}
 function save(){if(!C)return;const c=C;clearTimeout(saveT);saveT=setTimeout(()=>{saveT=null;persist(c)},300)}
@@ -149,7 +149,7 @@ function blankPac(){return{id:uid(),repere:"",type:"aes",marque:"Atlantic",gamme
   locUE:"",locUI:"",date:today(),tech:CFG.defTech||"",det:CFG.defDet||"",
   mes:{id:uid(),obs:"",debitU:"lmin"},photos:{id:uid(),plaqUE:[],instUE:[],plaqUI:[],instUI:[]},sig:{id:uid(),tech:null,client:null,clientNom:"",clientQual:"Détenteur"},
   cerfaOn:true,cerfa:{id:uid(),num:"",nature:"mes",natAutre:"",detAuto:"non",fuite:"non",fuiteLoc:"",fuiteRep:"realisee",A:"",B:"",C:"",D:"",E:"",contenant:"",adr:"",dechet:"",destNom:"",destSiret:"",destAdr:"",bsff:"",obs:""}}}
-function* all(){yield CFG;yield CFG.ent;yield* CFG.techs;yield* CFG.dets;if(SH&&SH.vals)yield SH.vals;if(!C)return;yield C;for(const p of C.pacs){yield p;yield p.mes;yield* (p.mes.rads||[]);yield* (p.mes.eaux||[]);yield* (p.uis||[]);yield p.cerfa;yield p.sig;yield p.photos}}
+function* all(){yield CFG;yield CFG.ent;yield CFG.trait;yield* CFG.techs;yield* CFG.dets;if(SH&&SH.vals)yield SH.vals;if(!C)return;yield C;for(const p of C.pacs){yield p;yield p.mes;yield* (p.mes.rads||[]);yield* (p.mes.eaux||[]);yield* (p.uis||[]);yield p.cerfa;yield p.sig;yield p.photos}}
 function byId(id){for(const o of all())if(o.id===id)return o;return null}
 const pacOf=o=>C&&C.pacs.find(p=>p===o||p.mes===o||p.cerfa===o||p.sig===o||p.photos===o||(p.mes.rads||[]).includes(o)||(p.mes.eaux||[]).includes(o)||(p.uis||[]).includes(o));
 const tech=id=>CFG.techs.find(t=>t.id===id);
@@ -193,6 +193,10 @@ function chargedAuto(p){/* quantité chargée par défaut = charge complémentai
    Ma signature n'est pas mise sous le nom d'un autre technicien : seulement si la PAC n'a pas de technicien, s'il n'y en a qu'un, ou si c'est celui par défaut. */
 const sigMienne=p=>!!CFG.sigTech&&(!p.tech||CFG.techs.length<2||p.tech===CFG.defTech);
 const sigT=p=>p.sig.tech||(sigMienne(p)?CFG.sigTech:null);
+/* Produit de traitement de l'eau : celui saisi sur la PAC, sinon celui des Réglages (nom et photos), mis d'office sur les PAC à eau. */
+const trProd=p=>String(p.mes.traitProd||"").trim()||(isEau(p.type)?String(CFG.trait.nom||"").trim():"");
+const trPhotos=p=>(p.photos.traitEau||[]).length?p.photos.traitEau:isEau(p.type)?CFG.trait.ph||[]:[];
+const phPDF=(p,f)=>f==="traitEau"?trPhotos(p):p.photos[f]||[];
 function status(p,c){c=c||C;
   const miss=[];
   if(!p.serUE)miss.push("n° de série UE");
@@ -329,6 +333,10 @@ function renderCfg(){
   <div class="list">${CFG.dets.map(d=>{const late=d.ctrl&&d.ctrl<addYears(today(),-1);return`<button class="card" type="button" data-act="openDet" data-id="${d.id}"><div class="m"><b>${esc([d.marque,d.modele].filter(Boolean).join(" ")||"Détecteur")}${CFG.defDet===d.id?" · par défaut":""}</b><span>${esc(d.serie?"N° "+d.serie:"N° de série à renseigner")}</span>
    <div class="chips" style="margin-top:6px">${d.ctrl?`<span class="chip ${late?"bad":"ok"}">Contrôlé le ${fmtDate(d.ctrl)}${late?" — plus d'un an":""}</span>`:`<span class="chip warn">Date de contrôle à renseigner</span>`}</div></div></button>`}).join("")||`<span class="hint">Repris dans le cadre 5 du Cerfa (identification et date du dernier contrôle).</span>`}</div>
   <button class="btn" type="button" data-act="newDet">+ Détecteur</button>
+  <h2 class="sec">Traitement de l'eau (chauffage)</h2>
+  <div class="box">${fld(CFG.trait,"nom","Nom du produit","text",{full:1,ph:"Ex. : inhibiteur de corrosion, désembouant…"})}
+   <span class="label">Photos du produit</span>${photoRow(CFG.trait,"ph")}
+   <span class="hint">Mis automatiquement sur chaque PAC air/eau (contrôles, PV et photos) : plus besoin de le refaire. Tu peux toujours mettre un autre produit ou d'autres photos sur une PAC.</span></div>
   <h2 class="sec">Ma signature</h2>
   <div class="box sigbox"><div class="sigimg" data-act="padTechCfg">${CFG.sigTech?`<img src="${CFG.sigTech}" alt="Signature">`:"Touche pour signer"}</div>
    <span class="hint">Mise automatiquement sur le PV et le Cerfa de chaque PAC : plus besoin de re-signer. Tu peux toujours signer à la main sur une PAC.</span>${CFG.sigTech?`<button class="btn sm danger" type="button" data-act="delSigCfg">Effacer ma signature</button>`:""}</div>
@@ -410,8 +418,11 @@ function tabMes(P){const M=P.mes;
     const nums=its.filter(i=>!i.k&&!i.bloc).map(i=>i.s?`<div class="f full"><span class="label">${esc(i.l)}</span>${radios(M,i.f,i.s.map(x=>[x,x]))}</div>`:fld(M,i.f,esc(i.l),i.n?"num":"text",{u:i.u,ph:i.ph})).join("");
     return`<details class="sec" open><summary>${esc(s.t)}<span class="n">${k.length?`${d}/${k.length}`:""}</span></summary>
      <div class="box">${s.rel?ecranBar(P):""}${cks?`<div>${cks}</div>`:""}${nums?`<div class="nrow">${nums}</div>`:""}
-     ${s.id==="hydro"?`<div class="nrow">${fld(M,"traitProd","Traitement de l'eau : nom du produit","text",{full:1,ph:"Ex. : inhibiteur, désembouant, antigel…"})}</div>
-      <div><span class="label">Photos du traitement de l'eau</span>${photoRow(P.photos,"traitEau")}<span class="hint">Bidon, étiquette du produit, étiquette posée sur le réseau.</span></div>`:""}
+     ${s.id==="hydro"?`<div class="nrow">${fld(M,"traitProd","Traitement de l'eau : nom du produit","text",{full:1,ph:CFG.trait.nom||"Ex. : inhibiteur, désembouant, antigel…"})}</div>
+      ${!String(M.traitProd||"").trim()&&CFG.trait.nom?`<span class="hint">Produit des Réglages : <b>${esc(CFG.trait.nom)}</b>, mis automatiquement. Écris dans la case pour en mettre un autre sur cette PAC.</span>`:""}
+      <div><span class="label">Photos du traitement de l'eau</span>${photoRow(P.photos,"traitEau")}
+      ${!(P.photos.traitEau||[]).length&&(CFG.trait.ph||[]).length?`<span class="hint">Photos des Réglages, mises automatiquement :</span><div class="photos">${CFG.trait.ph.map(x=>`<div class="th"><img src="${x.img}" alt=""></div>`).join("")}</div><span class="hint">Ajoute des photos ici pour les remplacer sur cette PAC.</span>`
+       :`<span class="hint">Bidon, étiquette du produit, étiquette posée sur le réseau.</span>`}</div>`:""}
      ${k.length&&d<k.length?`<button class="btn sm" type="button" data-act="allOk" data-s="${s.id}">Tout le reste OK</button>`:""}</div></details>${s.rel&&isEau(P.type)?radBox(P):""}`}).join("");
   const nc=SECTIONS.flatMap(s=>secItems(s,P.type)).filter(i=>i.k&&M[i.f]==="nc");
   return`${nc.length?`<div class="note bad"><b>${nc.length} point${nc.length>1?"s":""} non conforme${nc.length>1?"s":""}</b> : ${esc(nc.map(i=>i.l).join(" ; "))}. Précise-les dans les observations.</div>`:""}
@@ -564,7 +575,7 @@ async function onPhotos(inp){const files=[...inp.files];inp.value="";const tg=ph
     /* plaque : lue en plus grand que la photo gardée, pour les petits caractères */
     if((side&&hi.length<3)||(ecr&&hi.length<4))hi.push(shrink(im,2600,.92).img);
     if(rad&&radSrc.length<2)radSrc.push({img:OCR_E?shrink(im,2600,.92).img:"",el:im})}catch(e){toast("Impossible de lire une des images.")}}
-  save();const y=window.scrollY;render();if(ecr||rad)window.scrollTo(0,y);
+  touched(o);const y=window.scrollY;render();if(ecr||rad)window.scrollTo(0,y);
   if(rad&&radSrc.length)lireRad(P,o,radSrc,true);
   if(side&&hi.length)lirePlaque(P,side,hi,last,!!tg.scan,tg.ui);
   if(ecr&&hi.length)lireEcran(P,hi,last,!!tg.scan)}
@@ -714,7 +725,7 @@ function openViewer(id,f,pid,del){const o=byId(id);const p=o&&(o[f]||[]).find(p=
 function renderViewer(){if(!VW)return;const here=VW.id+"|"+VW.f;
   if(VW.del){$("viewerPanel").innerHTML=`<div class="vdel"><b>Supprimer définitivement cette photo ?</b><span class="hint">Elle ne pourra pas être récupérée.</span>
     <div class="actions"><button class="btn danger wide" type="button" data-act="vDel">Oui, supprimer</button><button class="btn primary wide" type="button" data-act="vCancelDel">Non, garder</button></div></div>`;return}
-  const D=C?photoDests(vPac()).filter(d=>d.key!==here):[];const groups=[...new Set(D.map(d=>d.pi))];
+  const D=C&&VW.id!=="trait"?photoDests(vPac()).filter(d=>d.key!==here):[];const groups=[...new Set(D.map(d=>d.pi))];
   $("viewerPanel").innerHTML=`${D.length?`<label class="f"><span class="label">Déplacer ou copier cette photo vers</span><select id="vDest"><option value="">— Choisir l'endroit —</option>${groups.map(pi=>{const L=D.filter(d=>d.pi===pi);return`<optgroup label="${esc(L[0].g)}">${L.map(d=>`<option value="${d.key}">${esc(d.l)}</option>`).join("")}</optgroup>`}).join("")}</select></label>`:""}
    ${vReadBtns()}<div class="actions">${D.length?`<button class="btn primary wide" type="button" data-act="vMove">Déplacer</button><button class="btn wide" type="button" data-act="vCopy">Copier</button>`:""}<button class="btn danger" type="button" data-act="vAskDel">Supprimer</button></div>`}
 function vReadBtns(){if(!C||!VW)return"";const o=byId(VW.id),P=o&&pacOf(o);if(!P||P!==curPac())return"";
@@ -736,7 +747,7 @@ function addPt(T){const P=curPac();if(!P)return;(P.mes[T.k]=P.mes[T.k]||[]).push
 function delPt(T,t){const P=curPac();if(!P||!P.mes[T.k])return;const r=P.mes[T.k].find(r=>r.id===t.dataset.id);if(r&&((r.ph||[]).length||(r.php||[]).length)&&confirmDel!==r.id){confirmDel=r.id;redessiner();return}
   confirmDel=null;if(radLu&&radLu.id===t.dataset.id)radLu=null;P.mes[T.k]=P.mes[T.k].filter(r=>r.id!==t.dataset.id);save();redessiner()}
 /* ---------------- Saisie ---------------- */
-function touched(o){if(o===CFG||o===CFG.ent||CFG.techs.includes(o)||CFG.dets.includes(o))saveCfg();else save()}
+function touched(o){if(o===CFG||o===CFG.ent||o===CFG.trait||CFG.techs.includes(o)||CFG.dets.includes(o))saveCfg();else save()}
 const CALC_F=new Set(["chargeUsine","chargeComp","prg"]);
 document.addEventListener("input",e=>{const t=e.target;if(!t.dataset||!t.dataset.id||!t.dataset.f)return;if(t.tagName==="SELECT"||t.type==="checkbox")return;
   const o=byId(t.dataset.id);if(!o)return;o[t.dataset.f]=t.value;touched(o);
@@ -830,7 +841,7 @@ const ACT={
   closeViewer(){closeViewer()},
   vAskDel(){VW.del=true;renderViewer()},
   vCancelDel(){VW.del=false;renderViewer()},
-  vDel(){const o=byId(VW.id);if(o)o[VW.f]=(o[VW.f]||[]).filter(p=>p.id!==VW.p);closeViewer();save();render();if(SH)renderSheet();toast("Photo supprimée.")},
+  vDel(){const o=byId(VW.id);if(o)o[VW.f]=(o[VW.f]||[]).filter(p=>p.id!==VW.p);closeViewer();if(o)touched(o);render();if(SH)renderSheet();toast("Photo supprimée.")},
   vMove(){phTransfer(true)},
   vCopy(){phTransfer(false)},
   /* lectures de photos : plaque signalétique, écran de la PAC, thermomètre d'un radiateur */
@@ -1010,7 +1021,7 @@ function newDoc(){
 /* ----- PV de mise en service ----- */
 /* valeur d'un point de contrôle telle qu'elle s'écrit sur le PV (nombres avec la virgule française) */
 function valTxt(M,i){let v=M[i.f];if(i.k)return v?VAL[v]:"-";if(v===undefined||v==="")return"-";if(i.n)v=String(v).trim().replace(".",",");return i.u?`${v} ${i.u}`:String(v)}
-function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M=P.mes;
+function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M={...P.mes,traitProd:trProd(P)};
   D.logoClient=logoClient();
   D.section("PROCES-VERBAL DE MISE EN SERVICE",`${pacModel(P)} - ${TYPES[P.type]}${P.repere?" - "+P.repere:""}`,E.nom,P.date?"Mise en service du "+fmtDate(P.date):"",
     [E.nom,E.adresse,E.tel,E.siret?"SIRET "+E.siret:""].filter(Boolean).join(" - "));
@@ -1048,8 +1059,8 @@ function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M=P.mes;
   if((M.eaux||[]).some(r=>(r.ph||[]).length||(r.php||[]).length)){D.h2("Photos des points d'eau");
     M.eaux.forEach((r,j)=>{for(const [f,l] of [["ph","température"],["php","pression"]]){if(!(r[f]||[]).length)continue;D.need(52);D.para(`${eauName(r,j)} - ${l}`,8.6,"bold",GR);D.photos(r[f],57,45)}})}
   if(String(M.obs||"").trim()){D.h2("Observations / réserves");D.para(M.obs)}
-  for(const [t,fs] of photoGroups(P)){const used=fs.filter(([f])=>(P.photos[f]||[]).length);if(!used.length)continue;
-    D.h2("Photos - "+t);for(const [f,l] of used){if(used.length>1||fs.length>1){D.need(52);D.para(l,8.6,"bold",GR)}D.photos(P.photos[f],57,45)}}
+  for(const [t,fs] of photoGroups(P)){const used=fs.filter(([f])=>phPDF(P,f).length);if(!used.length)continue;
+    D.h2("Photos - "+t);for(const [f,l] of used){if(used.length>1||fs.length>1){D.need(52);D.para(l,8.6,"bold",GR)}D.photos(phPDF(P,f),57,45)}}
   sigBlock(D,[["Le technicien",T?T.nom:"",T?T.qual:"",sigT(P)],["Le client",P.sig.clientNom||C.clientNom,"Bon pour réception de la mise en service",P.sig.client]],P.date)}
 function sigBlock(D,cells,date){const doc=D.doc;D.need(42);D.y+=2;const w=(D.W-2*D.M-6)/2;
   cells.forEach(([t,name,qual,img],i)=>{const x=D.M+i*(w+6);doc.setDrawColor(...LN);doc.setLineWidth(.3);doc.rect(x,D.y,w,38);
