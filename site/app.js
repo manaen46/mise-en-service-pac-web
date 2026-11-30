@@ -189,13 +189,17 @@ function tranche(p){const f=famOf(p);
 const FREQ=[null,[12,24],[6,12],[3,6]];
 function freqTxt(p){const t=tranche(p);if(t===null)return"Fluide non concerné par le contrôle périodique";if(t===0)return"Sous le seuil : pas de contrôle d'étanchéité périodique";const d=p.cerfa.detAuto==="oui";return`Contrôle d'étanchéité tous les ${FREQ[t][d?1:0]} mois`}
 function chargedAuto(p){/* quantité chargée par défaut = charge complémentaire, en fluide vierge */return p.cerfa.A!==""?p.cerfa.A:(num(p.chargeComp)?String(p.chargeComp):"")}
+/* Signature du technicien d'une PAC : celle faite sur la PAC, sinon « ma signature » des Réglages, mise d'office sur le PV et le Cerfa.
+   Ma signature n'est pas mise sous le nom d'un autre technicien : seulement si la PAC n'a pas de technicien, s'il n'y en a qu'un, ou si c'est celui par défaut. */
+const sigMienne=p=>!!CFG.sigTech&&(!p.tech||CFG.techs.length<2||p.tech===CFG.defTech);
+const sigT=p=>p.sig.tech||(sigMienne(p)?CFG.sigTech:null);
 function status(p,c){c=c||C;
   const miss=[];
   if(!p.serUE)miss.push("n° de série UE");
   let todo=0,done=0;for(const s of SECTIONS)for(const i of secItems(s,p.type)){if(!i.k)continue;todo++;if(p.mes[i.f])done++}
   if(done<todo)miss.push(`${todo-done} contrôle${todo-done>1?"s":""}`);
   if(p.cerfaOn&&isCerfaIncomplete(p,c))miss.push("Cerfa");
-  if(!p.sig.tech)miss.push("signature technicien");
+  if(!sigT(p))miss.push("signature technicien");
   if(!p.sig.client)miss.push("signature client");
   return{ok:!miss.length,miss,todo,done}}
 function isCerfaIncomplete(p,c){c=c||C;return!CFG.ent.attCap||!CFG.ent.nom||!p.det||!c.clientNom||!p.fluide||!charge(p)}
@@ -327,7 +331,7 @@ function renderCfg(){
   <button class="btn" type="button" data-act="newDet">+ Détecteur</button>
   <h2 class="sec">Ma signature</h2>
   <div class="box sigbox"><div class="sigimg" data-act="padTechCfg">${CFG.sigTech?`<img src="${CFG.sigTech}" alt="Signature">`:"Touche pour signer"}</div>
-   <span class="hint">Proposée sur chaque PAC pour éviter de re-signer à chaque fois.</span>${CFG.sigTech?`<button class="btn sm danger" type="button" data-act="delSigCfg">Effacer ma signature</button>`:""}</div>
+   <span class="hint">Mise automatiquement sur le PV et le Cerfa de chaque PAC : plus besoin de re-signer. Tu peux toujours signer à la main sur une PAC.</span>${CFG.sigTech?`<button class="btn sm danger" type="button" data-act="delSigCfg">Effacer ma signature</button>`:""}</div>
   ${codesBox()}`}
 function addYears(d,n){const x=new Date(d+"T12:00:00");x.setFullYear(x.getFullYear()+n);return x.toISOString().slice(0,10)}
 
@@ -364,7 +368,7 @@ function renderPac(){
   const P=curPac();if(!P)return go({v:"chantier"});
   const i=C.pacs.indexOf(P),s=status(P);
   setTop(true,pacName(P,i),`${pacModel(P)} · ${C.clientNom||C.nom||"Chantier"}`);
-  const sigOk=P.sig.tech&&P.sig.client;
+  const sigOk=sigT(P)&&P.sig.client;
   const tabs=[["equip","Équipement",!!P.serUE],["mes","Contrôles",s.done===s.todo],["plomb","Plomberie",PLOMB.items.every(i=>P.mes[i.f])],["cerfa","Cerfa",!P.cerfaOn||!isCerfaIncomplete(P)],["sign","Photos & signatures",!!sigOk],["docs","Documents",null]];
   const body={equip:tabEquip,mes:tabMes,plomb:tabPlomb,cerfa:tabCerfa,sign:tabSign,docs:tabDocs}[PT](P);
   $("app").innerHTML=`<div class="ptab"><div class="tabs">${tabs.map(([k,l,ok])=>`<button type="button" class="${PT===k?"on":""}" data-act="ptab" data-k="${k}">${ok===null?"":`<span class="dot ${ok?"ok":""}"></span>`}${l}</button>`).join("")}</div></div>${body}`;
@@ -473,8 +477,9 @@ function tabSign(P){const S=P.sig,T=tech(P.tech);
   ${(P.mes.eaux||[]).length?`<h2 class="sec">Points d'eau</h2><div class="box">${P.mes.eaux.map((r,j)=>`<span class="label">${esc(eauName(r,j))} : température</span>${photoRow(r,"ph")}<span class="label">${esc(eauName(r,j))} : pression</span>${photoRow(r,"php")}`).join("")}</div>`:""}
   <h2 class="sec">Signatures</h2>
   <div class="box sigbox"><span class="label">Technicien${T?" — "+esc(T.nom):""}</span>
-   <div class="sigimg" data-act="pad" data-k="tech">${S.tech?`<img src="${S.tech}" alt="Signature du technicien">`:"Touche pour signer"}</div>
-   <div class="actions">${CFG.sigTech?`<button class="btn sm" type="button" data-act="useMySig">Utiliser ma signature enregistrée</button>`:""}${S.tech?`<button class="btn sm danger" type="button" data-act="clearSig" data-k="tech">Effacer</button>`:""}</div></div>
+   <div class="sigimg" data-act="pad" data-k="tech">${sigT(P)?`<img src="${sigT(P)}" alt="Signature du technicien">`:"Touche pour signer"}</div>
+   ${!S.tech&&sigT(P)?`<span class="hint">Ma signature enregistrée : mise automatiquement sur le PV et le Cerfa. Touche le cadre pour signer autrement sur cette PAC.</span>`:""}
+   <div class="actions">${CFG.sigTech&&S.tech!==CFG.sigTech&&(S.tech||!sigMienne(P))?`<button class="btn sm" type="button" data-act="useMySig">Utiliser ma signature enregistrée</button>`:""}${S.tech?`<button class="btn sm danger" type="button" data-act="clearSig" data-k="tech">Effacer</button>`:""}</div></div>
   <div class="box sigbox"><span class="label">Client / détenteur</span>
    <div class="grid2">${fld(S,"clientNom","Nom du signataire","text",{ph:C.clientNom})}${fld(S,"clientQual","Qualité","text")}</div>
    <div class="sigimg" data-act="pad" data-k="client">${S.client?`<img src="${S.client}" alt="Signature du client">`:"Touche pour faire signer le client"}</div>
@@ -1045,7 +1050,7 @@ function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M=P.mes;
   if(String(M.obs||"").trim()){D.h2("Observations / réserves");D.para(M.obs)}
   for(const [t,fs] of photoGroups(P)){const used=fs.filter(([f])=>(P.photos[f]||[]).length);if(!used.length)continue;
     D.h2("Photos - "+t);for(const [f,l] of used){if(used.length>1||fs.length>1){D.need(52);D.para(l,8.6,"bold",GR)}D.photos(P.photos[f],57,45)}}
-  sigBlock(D,[["Le technicien",T?T.nom:"",T?T.qual:"",P.sig.tech],["Le client",P.sig.clientNom||C.clientNom,"Bon pour réception de la mise en service",P.sig.client]],P.date)}
+  sigBlock(D,[["Le technicien",T?T.nom:"",T?T.qual:"",sigT(P)],["Le client",P.sig.clientNom||C.clientNom,"Bon pour réception de la mise en service",P.sig.client]],P.date)}
 function sigBlock(D,cells,date){const doc=D.doc;D.need(42);D.y+=2;const w=(D.W-2*D.M-6)/2;
   cells.forEach(([t,name,qual,img],i)=>{const x=D.M+i*(w+6);doc.setDrawColor(...LN);doc.setLineWidth(.3);doc.rect(x,D.y,w,38);
     doc.setFont("helvetica","bold");doc.setFontSize(9);doc.setTextColor(...ACC);doc.text(txt(t),x+2.5,D.y+5);doc.setTextColor(...DK);
@@ -1141,7 +1146,7 @@ function drawCerfa(D,P){const doc=D.doc,K=P.cerfa,E=CFG.ent,T=tech(P.tech),Dt=de
   D.y=y0+10+Math.max(1,obs.length)*3.8;
   /* signatures */
   D.need(34);const sw=(W-4)/2;
-  [["Opérateur",T?T.nom:"",T?T.qual:"",P.sig.tech],["Détenteur",P.sig.clientNom||C.clientNom,P.sig.clientQual||"",P.sig.client]].forEach(([tt,nm,q,img],i)=>{const xx=M+i*(sw+4);
+  [["Opérateur",T?T.nom:"",T?T.qual:"",sigT(P)],["Détenteur",P.sig.clientNom||C.clientNom,P.sig.clientQual||"",P.sig.client]].forEach(([tt,nm,q,img],i)=>{const xx=M+i*(sw+4);
     doc.setDrawColor(...DK);doc.setLineWidth(.35);doc.rect(xx,D.y,sw,31);doc.setFillColor(...SOFT);doc.rect(xx,D.y,sw,5.4,"F");doc.line(xx,D.y+5.4,xx+sw,D.y+5.4);
     doc.setFont("helvetica","bold");doc.setFontSize(8.2);doc.text(txt("Signature de l'"+tt.toLowerCase()),xx+2,D.y+3.9);
     lab(xx+2,D.y+9.6,"Nom :",nm,sw*0.6-3);lab(xx+sw*0.6,D.y+9.6,"Date :",fmtDate(P.date),sw*0.4-2);lab(xx+2,D.y+14.4,"Qualité :",q,sw-4);
