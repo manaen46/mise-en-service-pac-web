@@ -126,7 +126,8 @@ function nombres(img,angle,inverse){const W=img.width,H=img.height,M=Math.max(W,
 
 /* Température affichée : le plus gros nombre plausible. Sans point décimal lu, « 310 » sur un thermomètre veut dire 31,0.
    essais : [angle, négatif] à tenter ; note : nombre de chiffres lus, puis netteté des segments. */
-const ESSAIS=[[0],[7],[-7],[14],[-14],[0,1],[7,1],[-7,1]];
+/* jusqu'à 35° de chaque côté : thermomètre tenu de travers dans une main, photo prise de l'autre */
+const ESSAIS=[[0],[7],[-7],[14],[-14],[21],[-21],[28],[-28],[35],[-35],[0,1],[7,1],[-7,1]];
 function temperature(img,plage,essais){const [mini,maxi]=plage||[10,99];let best=null;
   /* photo droite d'abord, puis penchée d'un côté et de l'autre, puis afficheur négatif (chiffres clairs sur fond sombre) */
   for(const [a,inv] of essais||ESSAIS){
