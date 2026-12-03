@@ -121,7 +121,8 @@ const SECTIONS=[
   {f:"garantie",k:1,l:"Garantie / enregistrement constructeur"},
   {f:"entretien",k:1,l:"Rappel de l'entretien obligatoire (tous les 2 ans)"}]}];
 /* Onglet Plomberie : contrôles des réseaux (OK / NC / sans objet) et essais d'eau chaude
-   (P.mes.eaux : un point d'eau par ligne, avec emplacement, température de l'eau chaude et pression, chacune avec ses photos). */
+   (P.mes.eaux : un point d'eau par ligne, avec emplacement, température de l'eau chaude et pression, chacune avec ses photos)
+   et équipements posés (P.mes.equips : lavabo, évier, WC…, avec leurs photos). */
 const PLOMB={id:"plomb",t:"Réseaux",items:[
  {f:"pressRes",k:1,l:"Mise sous pression des réseaux"},
  {f:"pvcEvac",k:1,l:"Contrôle des PVC d'évacuation"}]};
@@ -149,9 +150,9 @@ function blankPac(){return{id:uid(),repere:"",type:"aes",marque:"Atlantic",gamme
   locUE:"",locUI:"",date:today(),tech:CFG.defTech||"",det:CFG.defDet||"",
   mes:{id:uid(),obs:"",debitU:"lmin"},photos:{id:uid(),plaqUE:[],instUE:[],plaqUI:[],instUI:[]},sig:{id:uid(),tech:null,client:null,clientNom:"",clientQual:"Détenteur"},
   cerfaOn:true,cerfa:{id:uid(),num:"",nature:"mes",natAutre:"",detAuto:"non",fuite:"non",fuiteLoc:"",fuiteRep:"realisee",A:"",B:"",C:"",D:"",E:"",contenant:"",adr:"",dechet:"",destNom:"",destSiret:"",destAdr:"",bsff:"",obs:""}}}
-function* all(){yield CFG;yield CFG.ent;yield CFG.trait;yield* CFG.techs;yield* CFG.dets;if(SH&&SH.vals)yield SH.vals;if(!C)return;yield C;for(const p of C.pacs){yield p;yield p.mes;yield* (p.mes.rads||[]);yield* (p.mes.eaux||[]);yield* (p.uis||[]);yield p.cerfa;yield p.sig;yield p.photos}}
+function* all(){yield CFG;yield CFG.ent;yield CFG.trait;yield* CFG.techs;yield* CFG.dets;if(SH&&SH.vals)yield SH.vals;if(!C)return;yield C;for(const p of C.pacs){yield p;yield p.mes;yield* (p.mes.rads||[]);yield* (p.mes.eaux||[]);yield* (p.mes.equips||[]);yield* (p.uis||[]);yield p.cerfa;yield p.sig;yield p.photos}}
 function byId(id){for(const o of all())if(o.id===id)return o;return null}
-const pacOf=o=>C&&C.pacs.find(p=>p===o||p.mes===o||p.cerfa===o||p.sig===o||p.photos===o||(p.mes.rads||[]).includes(o)||(p.mes.eaux||[]).includes(o)||(p.uis||[]).includes(o));
+const pacOf=o=>C&&C.pacs.find(p=>p===o||p.mes===o||p.cerfa===o||p.sig===o||p.photos===o||(p.mes.rads||[]).includes(o)||(p.mes.eaux||[]).includes(o)||(p.mes.equips||[]).includes(o)||(p.uis||[]).includes(o));
 const tech=id=>CFG.techs.find(t=>t.id===id);
 const det=id=>CFG.dets.find(d=>d.id===id);
 const pacName=(p,i)=>p.repere||`PAC ${i!=null?i+1:C.pacs.indexOf(p)+1}`;
@@ -244,7 +245,7 @@ function fld(o,f,label,type,extra){extra=extra||{};const v=o[f]??"";const cls=ex
   return`<label class="${cls}"><span class="label">${label}</span>${extra.u?`<span class="unit">${inp}<i>${esc(extra.u)}</i></span>`:inp}</label>`}
 function selF(o,f,label,opts,extra){extra=extra||{};return`<label class="f ${extra.full?"full":""}"><span class="label">${label}</span><select data-id="${o.id}" data-f="${f}">${opts.map(([v,l])=>`<option value="${esc(v)}" ${String(o[f])===String(v)?"selected":""}>${esc(l)}</option>`).join("")}</select></label>`}
 function radios(o,f,opts){return`<div class="radios">${opts.map(([v,l])=>`<button type="button" class="${o[f]===v?"on":""}" data-act="radio" data-id="${o.id}" data-f="${f}" data-v="${esc(v)}">${esc(l)}</button>`).join("")}</div>`}
-function photoRow(o,f){const ph=o[f]||[];return`<div class="photos">${ph.map(p=>`<div class="th"><img src="${p.img}" alt="" data-act="view" data-id="${o.id}" data-f="${f}" data-p="${p.id}"><button class="x" type="button" aria-label="Supprimer la photo" data-act="askDelPh" data-id="${o.id}" data-f="${f}" data-p="${p.id}">×</button></div>`).join("")}
+function photoRow(o,f){const ph=o[f]||[];return`<div class="photos">${ph.map(p=>`<div class="th">${p.d?`<span class="phd">${dateTxt(p.d)}</span>`:""}<img src="${p.img}" alt="" data-act="view" data-id="${o.id}" data-f="${f}" data-p="${p.id}"><button class="x" type="button" aria-label="Supprimer la photo" data-act="askDelPh" data-id="${o.id}" data-f="${f}" data-p="${p.id}">×</button></div>`).join("")}
   <button class="addph" type="button" data-act="cam" data-id="${o.id}" data-f="${f}"><b>+</b>Photo</button><button class="addph" type="button" data-act="gal" data-id="${o.id}" data-f="${f}"><b>▤</b>Galerie</button></div>`}
 
 /* ---------------- Accueil ---------------- */
@@ -278,8 +279,8 @@ function reparer(c){let n=0;const vus=new Set();
   const un=o=>{if(typeof o.id!=="string"||!ID_OK.test(o.id)||vus.has(o.id)){o.id=uid();n++}vus.add(o.id)};
   const fiche=(v,defaut)=>Object.assign(defaut,v&&typeof v==="object"&&!Array.isArray(v)?v:{});
   /* listes de photos d'une fiche : on ne garde que de vraies images */
-  const photos=o=>{for(const k of Object.keys(o)){if(!Array.isArray(o[k])||k==="rads"||k==="eaux")continue;
-    const ok=o[k].filter(ph=>ph&&typeof ph==="object"&&imgOk(ph.img)&&ph.w>0&&ph.h>0);n+=o[k].length-ok.length;o[k]=ok;ok.forEach(un)}};
+  const photos=o=>{for(const k of Object.keys(o)){if(!Array.isArray(o[k])||k==="rads"||k==="eaux"||k==="equips")continue;
+    const ok=o[k].filter(ph=>ph&&typeof ph==="object"&&imgOk(ph.img)&&ph.w>0&&ph.h>0);n+=o[k].length-ok.length;o[k]=ok;ok.forEach(un);ok.forEach(ph=>{if(ph.d!==undefined&&!(Number.isFinite(ph.d)&&ph.d>0))delete ph.d})}};
   const B=blankChantier();for(const k of Object.keys(B))if(k!=="id"&&k!=="pacs"&&k!=="logoClient"&&typeof c[k]!=="string")c[k]=B[k];
   if(c.logoClient&&!logoOk(c.logoClient)){c.logoClient=null;n++}
   c.pacs=(Array.isArray(c.pacs)?c.pacs:[]).filter(p=>p&&typeof p==="object");
@@ -292,6 +293,8 @@ function reparer(c){let n=0;const vus=new Set();
     for(const r of p.mes.rads){un(r);photos(r)}
     p.mes.eaux=(Array.isArray(p.mes.eaux)?p.mes.eaux:[]).filter(r=>r&&typeof r==="object");
     for(const r of p.mes.eaux){un(r);photos(r)}
+    p.mes.equips=(Array.isArray(p.mes.equips)?p.mes.equips:[]).filter(r=>r&&typeof r==="object");
+    for(const r of p.mes.equips){un(r);photos(r)}
     photos(p.photos);
     for(const k of ["tech","client"])if(p.sig[k]&&!imgOk(p.sig[k])){p.sig[k]=null;n++}
     if(p.uis!==undefined)p.uis=(Array.isArray(p.uis)?p.uis:[]).filter(u=>u&&typeof u==="object");
@@ -431,6 +434,15 @@ function tabMes(P){const M=P.mes;
 const TR={k:"rads",titre:"Températures des radiateurs",un:"radiateur",ce:"ce radiateur",ph:"Ex. : séjour, chambre 1…",add:"addRad",del:"delRad",plus:"+ Ajouter un radiateur"},
  TE={k:"eaux",titre:"Points d'eau : eau chaude et pression",un:"point d'eau",ce:"ce point d'eau",ph:"Ex. : cuisine, salle de bain, douche…",add:"addEau",del:"delEau",plus:"+ Ajouter un point d'eau"};
 const ptsT=P=>[...(P.mes.rads||[]),...(P.mes.eaux||[])];
+/* équipements posés : nom et photos (plusieurs) */
+const TQ={k:"equips",un:"équipement",ce:"cet équipement",add:"addEq",del:"delEq"};
+const eqName=(r,j)=>String(r.lieu||"").trim()||`équipement ${j+1}`;
+function equipBox(P){const R=P.mes.equips||[];
+  return`<details class="sec" open><summary>Équipements posés<span class="n">${R.length||""}</span></summary><div class="box">
+   ${R.map(r=>`<div class="rad"><div class="radrow eau">${fld(r,"lieu","Équipement","text",{ph:"Ex. : lavabo salle de bain, évier cuisine, WC…"})}<button class="rdel" type="button" aria-label="Supprimer cet équipement" data-act="delEq" data-id="${r.id}">×</button></div>
+    ${confirmDel===r.id?`<div class="confirm"><span>Supprimer cet équipement et ses photos ?</span><button class="btn danger sm" type="button" data-act="delEq" data-id="${r.id}">Supprimer</button><button class="btn sm" type="button" data-act="cancelDel">Annuler</button></div>`:""}
+    <span class="label">Photos (une ou plusieurs)</span>${photoRow(r,"ph")}</div>`).join("")}
+   <button class="btn sm" type="button" data-act="addEq">+ Ajouter un équipement</button></div></details>`}
 function tempBox(P,T){const R=P.mes[T.k]||[];
   return`<details class="sec" open><summary>${T.titre}<span class="n">${R.length||""}</span></summary><div class="box">
    ${R.map(r=>`<div class="rad"><div class="radrow${T===TE?" eau":""}">${fld(r,"lieu","Emplacement","text",{ph:T.ph})}${T===TR?fld(r,"t","Température","num",{u:"°C"}):""}<button class="rdel" type="button" aria-label="Supprimer ${T.ce}" data-act="${T.del}" data-id="${r.id}">×</button></div>
@@ -445,7 +457,8 @@ const radBox=P=>tempBox(P,TR);
 function tabPlomb(P){const M=P.mes,k=PLOMB.items,d=k.filter(i=>M[i.f]).length,nc=k.filter(i=>M[i.f]==="nc");
   return`${nc.length?`<div class="note bad"><b>${nc.length} point${nc.length>1?"s":""} non conforme${nc.length>1?"s":""}</b> : ${esc(nc.map(i=>i.l).join(" ; "))}. Précise-les dans les observations (onglet Contrôles).</div>`:""}
    <details class="sec" open><summary>${PLOMB.t}<span class="n">${d}/${k.length}</span></summary><div class="box"><div>${k.map(i=>ckRow(M,i)).join("")}</div></div></details>
-   ${tempBox(P,TE)}`}
+   ${tempBox(P,TE)}
+   ${equipBox(P)}`}
 function tabCerfa(P){const K=P.cerfa,E=CFG.ent,D=det(P.det),t=tranche(P);
   if(!P.cerfaOn)return`<div class="note">Pas de fiche d'intervention pour cette PAC${P.type==="aem"?" (monobloc scellée d'usine, aucune manipulation de fluide)":""}.</div><button class="btn primary" type="button" data-act="cerfaOn">Établir une fiche d'intervention</button>`;
   const miss=[];if(!E.nom)miss.push("raison sociale de l'entreprise");if(!E.attCap)miss.push("n° d'attestation de capacité");if(!D)miss.push("détecteur de fuites");if(!C.clientNom)miss.push("nom du détenteur (client)");if(!charge(P))miss.push("charge de fluide");
@@ -486,6 +499,7 @@ function tabSign(P){const S=P.sig,T=tech(P.tech);
    return`<h2 class="sec">${esc(t)}</h2><div class="box">${shown.map(([f,l])=>`<span class="label">${esc(l)}</span>${photoRow(P.photos,f)}`).join("")}</div>`}).join("")}
   ${isEau(P.type)&&(P.mes.rads||[]).length?`<h2 class="sec">Radiateurs</h2><div class="box">${P.mes.rads.map((r,j)=>`<span class="label">${esc(radName(r,j))}</span>${photoRow(r,"ph")}`).join("")}</div>`:""}
   ${(P.mes.eaux||[]).length?`<h2 class="sec">Points d'eau</h2><div class="box">${P.mes.eaux.map((r,j)=>`<span class="label">${esc(eauName(r,j))} : température</span>${photoRow(r,"ph")}<span class="label">${esc(eauName(r,j))} : pression</span>${photoRow(r,"php")}`).join("")}</div>`:""}
+  ${(P.mes.equips||[]).length?`<h2 class="sec">Équipements posés</h2><div class="box">${P.mes.equips.map((r,j)=>`<span class="label">${esc(eqName(r,j))}</span>${photoRow(r,"ph")}`).join("")}</div>`:""}
   <h2 class="sec">Signatures</h2>
   <div class="box sigbox"><span class="label">Technicien${T?" — "+esc(T.nom):""}</span>
    <div class="sigimg" data-act="pad" data-k="tech">${sigT(P)?`<img src="${sigT(P)}" alt="Signature du technicien">`:"Touche pour signer"}</div>
@@ -565,13 +579,25 @@ function padImage(){const c=$("pad"),x=c.getContext("2d"),d=x.getImageData(0,0,c
 
 /* ---------------- Photos ---------------- */
 let phTarget=null;
+/* Date de prise de vue : lue dans la photo (Exif, « DateTimeOriginal » de l'appareil), sinon date du fichier.
+   Gardée avec la photo (d, en millisecondes) et imprimée sous la photo sur le PV : preuve de la date de pose. */
+async function dateDe(file){try{const b=new DataView(await file.slice(0,262144).arrayBuffer());
+    if(b.getUint16(0)===0xFFD8){let o=2;while(o+4<b.byteLength){const m=b.getUint16(o),l=b.getUint16(o+2);
+      if(m===0xFFE1&&b.getUint32(o+4)===0x45786966){const t=o+10,le=b.getUint16(t)===0x4949,u16=x=>b.getUint16(x,le),u32=x=>b.getUint32(x,le);
+        const lire=ifd=>{const r={};const n=u16(t+ifd);for(let i=0;i<n;i++){const e=t+ifd+2+i*12;r[u16(e)]=e}return r};
+        const txt=e=>{const off=t+u32(e+8);let z="";for(let i=0;i<19;i++)z+=String.fromCharCode(b.getUint8(off+i));return z};
+        const I0=lire(u32(t+4));let v=null;if(I0[0x8769]){const E=lire(u32(I0[0x8769]+8));if(E[0x9003])v=txt(E[0x9003])}if(!v&&I0[0x0132])v=txt(I0[0x0132]);
+        const m2=v&&v.match(/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);if(m2){const d=new Date(+m2[1],m2[2]-1,+m2[3],+m2[4],+m2[5],+m2[6]).getTime();if(d>0)return d}break}
+      if((m&0xFF00)!==0xFF00)break;o+=2+l}}}catch(e){}
+  return file.lastModified>0?file.lastModified:Date.now()}
+const dateTxt=ms=>{if(!(ms>0))return"";const d=new Date(ms),z=n=>String(n).padStart(2,"0");return`${z(d.getDate())}/${z(d.getMonth()+1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}`};
 function loadImg(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file);const im=new Image();im.onload=()=>{URL.revokeObjectURL(url);res(im)};im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("image"))};im.src=url})}
 function shrink(im,max,q){let w=im.naturalWidth,h=im.naturalHeight;const k=Math.min(1,max/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);return{img:c.toDataURL("image/jpeg",q||.8),w,h}}
 async function onPhotos(inp){const files=[...inp.files];inp.value="";const tg=phTarget;phTarget=null;if(!tg||!files.length)return;const o=byId(tg.id);if(!o)return;
   const P=pacOf(o),side=OCR&&P&&o===P.photos?PLAQ[tg.f]:null,ecr=OCR_E&&P&&o===P.photos&&tg.f==="ecran",rad=RAD_LU&&P&&tg.f==="ph"&&((P.mes.rads||[]).includes(o)||((P.mes.eaux||[]).includes(o)&&!String(o.t??"").trim())),hi=[],radSrc=[];let last=null;
   /* essais d'eau chaude : plusieurs photos par point, la température n'est lue que si la case est encore vide */
   toast(files.length>1?`Ajout de ${files.length} photos…`:"Ajout de la photo…");
-  for(const f of files){try{const im=await loadImg(f);const ph={id:uid(),...shrink(im,1600)};(o[tg.f]=o[tg.f]||[]).push(ph);last=ph.id;
+  for(const f of files){try{const im=await loadImg(f);const ph={id:uid(),...shrink(im,1600),d:await dateDe(f)};(o[tg.f]=o[tg.f]||[]).push(ph);last=ph.id;
     /* plaque : lue en plus grand que la photo gardée, pour les petits caractères */
     if((side&&hi.length<3)||(ecr&&hi.length<4))hi.push(shrink(im,2600,.92).img);
     if(rad&&radSrc.length<2)radSrc.push({img:OCR_E?shrink(im,2600,.92).img:"",el:im})}catch(e){toast("Impossible de lire une des images.")}}
@@ -712,7 +738,8 @@ function photoDests(ici){const D=[],ordre=C.pacs.map((P,i)=>i).sort((a,b)=>(C.pa
   for(const i of ordre){const P=C.pacs[i],moi=P===ici,nom=`PAC ${i+1}${P.repere?` - ${P.repere}`:""}`,g=moi?`Cette PAC (${nom})`:`Autre PAC : ${nom}`,pre=moi||!ici?"":`PAC ${i+1} › `;
     photoGroups(P).forEach(([t,fs])=>fs.forEach(([f,l])=>D.push({pi:i,g,nom,moi,key:P.photos.id+"|"+f,l:`${pre}${t} - ${l}`})));
     if(isEau(P.type))(P.mes.rads||[]).forEach((r,j)=>D.push({pi:i,g,nom,moi,key:r.id+"|ph",l:`${pre}Radiateur - ${radName(r,j)}`}));
-    (P.mes.eaux||[]).forEach((r,j)=>{D.push({pi:i,g,nom,moi,key:r.id+"|ph",l:`${pre}Point d'eau - ${eauName(r,j)} : température`});D.push({pi:i,g,nom,moi,key:r.id+"|php",l:`${pre}Point d'eau - ${eauName(r,j)} : pression`})})}
+    (P.mes.eaux||[]).forEach((r,j)=>{D.push({pi:i,g,nom,moi,key:r.id+"|ph",l:`${pre}Point d'eau - ${eauName(r,j)} : température`});D.push({pi:i,g,nom,moi,key:r.id+"|php",l:`${pre}Point d'eau - ${eauName(r,j)} : pression`})});
+    (P.mes.equips||[]).forEach((r,j)=>D.push({pi:i,g,nom,moi,key:r.id+"|ph",l:`${pre}Équipement - ${eqName(r,j)}`}))}
   return D}
 const vPac=()=>{const o=VW&&byId(VW.id);return o?pacOf(o):null};
 const ptName=(r,j,un)=>(String(r.lieu||"").trim()||`${un} ${j+1}`)+(String(r.t||"").trim()?` (${String(r.t).trim()} °C)`:"");
@@ -742,7 +769,7 @@ function phTransfer(move){const v=($("vDest")||{}).value;if(!v){toast("Choisis d
   closeViewer();save();render();if(SH)renderSheet();
   toast(`Photo ${move?"déplacée":"copiée"} ${d.moi?"dans cette PAC":"vers "+(d.nom||"une autre PAC")} : ${String(d.l||"").replace(/^PAC \d+ › /,"")}`)}
 
-function addPt(T){const P=curPac();if(!P)return;(P.mes[T.k]=P.mes[T.k]||[]).push(T===TE?{id:uid(),lieu:"",t:"",p:""}:{id:uid(),lieu:"",t:""});save();redessiner();
+function addPt(T){const P=curPac();if(!P)return;(P.mes[T.k]=P.mes[T.k]||[]).push(T===TE?{id:uid(),lieu:"",t:"",p:""}:T===TQ?{id:uid(),lieu:"",ph:[]}:{id:uid(),lieu:"",t:""});save();redessiner();
   const ins=document.querySelectorAll('.radrow input[data-f="lieu"]');if(ins.length)ins[ins.length-1].focus()}
 function delPt(T,t){const P=curPac();if(!P||!P.mes[T.k])return;const r=P.mes[T.k].find(r=>r.id===t.dataset.id);if(r&&((r.ph||[]).length||(r.php||[]).length)&&confirmDel!==r.id){confirmDel=r.id;redessiner();return}
   confirmDel=null;if(radLu&&radLu.id===t.dataset.id)radLu=null;P.mes[T.k]=P.mes[T.k].filter(r=>r.id!==t.dataset.id);save();redessiner()}
@@ -793,7 +820,7 @@ const ACT={
   dupPac(t){const src=C.pacs.find(p=>p.id===t.dataset.id);if(!src)return;const P=blankPac();
     for(const k of["type","marque","gamme","modUE","modUI","nbUI","puis","fluide","prg","chargeUsine","scelle","tech","det","cerfaOn"])P[k]=src[k];
     /* les contrôles et réglages sont repris, pas les relevés ni les observations */
-    for(const [k,v] of Object.entries(src.mes))if(k!=="id"&&k!=="obs"&&k!=="rads"&&k!=="eaux"&&!REL_KEYS.has(k))P.mes[k]=v;
+    for(const [k,v] of Object.entries(src.mes))if(k!=="id"&&k!=="obs"&&k!=="rads"&&k!=="eaux"&&k!=="equips"&&!REL_KEYS.has(k))P.mes[k]=v;
     if(src.type==="aax"){syncUI(src);P.uis=src.uis.map(u=>({id:uid(),mod:u.mod||"",ser:"",loc:""}));P.nbUI=String(P.uis.length)}
     P.cerfa.nature=src.cerfa.nature;P.cerfa.detAuto=src.cerfa.detAuto;P.date=src.date||today();
     C.pacs.push(P);save();PT="equip";go({v:"pac",id:P.id});toast("PAC dupliquée : renseigne le repère et les n° de série.")},
@@ -819,6 +846,8 @@ const ACT={
   addRad(){addPt(TR)},delRad(t){delPt(TR,t)},
   /* essais d'eau chaude */
   addEau(){addPt(TE)},delEau(t){delPt(TE,t)},
+  /* équipements posés */
+  addEq(){addPt(TQ)},delEq(t){delPt(TQ,t)},
   radLuOui(){const P=curPac(),r=P&&radLu&&ptsT(P).find(r=>r.id===radLu.id);if(r){r.t=radLu.v;save()}radLu=null;redessiner()},
   radLuNon(){radLu=null;redessiner()},
   /* Cerfa */
@@ -1004,12 +1033,14 @@ function newDoc(){
     /* le repère tient sur une ligne : la taille diminue s'il est long */
     const t=txt(P.repere||pacName(P));let fs=17;doc.setFont("helvetica","bold");doc.setFontSize(fs);while(fs>9&&doc.getTextWidth(t)>w-wd-14){fs-=.5;doc.setFontSize(fs)}
     doc.setTextColor(...DK);doc.text(doc.splitTextToSize(t,w-wd-14)[0]||"",D.M+5,D.y+10.6);D.y+=h+3};
-  D.photos=(list,maxW,maxH)=>{if(!list||!list.length)return;const gap=3;let x=D.M,rowH=0;
+  /* photos en grille ; sous chaque photo datée, sa date de prise de vue */
+  D.photos=(list,maxW,maxH)=>{if(!list||!list.length)return;const gap=3,cap=list.some(p=>p.d)?3.6:0;let x=D.M,rowH=0;
     for(const p of list){const k=Math.min(maxW/p.w,maxH/p.h),w=p.w*k,h=p.h*k;
       if(x+w>D.W-D.M+.1){x=D.M;D.y+=rowH+gap;rowH=0}
-      if(D.y+h>D.H-15){D.page();x=D.M;rowH=0}
+      if(D.y+h+cap>D.H-15){D.page();x=D.M;rowH=0}
+      if(p.d){doc.setFont("helvetica","normal");doc.setFontSize(6.8);doc.setTextColor(...GR);doc.text(`Photo du ${dateTxt(p.d).replace(" "," à ")}`,x,D.y+h+2.8)}
       try{doc.addImage(p.img,"JPEG",x,D.y,w,h,undefined,"FAST")}catch(e){}
-      doc.setDrawColor(...LN);doc.rect(x,D.y,w,h);x+=w+gap;rowH=Math.max(rowH,h)}
+      doc.setDrawColor(...LN);doc.rect(x,D.y,w,h);x+=w+gap;rowH=Math.max(rowH,h+cap)}
     D.y+=rowH+gap};
   D.sigImg=(img,x,y,w,h)=>{if(!img)return;try{const p=doc.getImageProperties(img);const k=Math.min(w/p.width,h/p.height);doc.addImage(img,"PNG",x+(w-p.width*k)/2,y+(h-p.height*k)/2,p.width*k,p.height*k)}catch(e){}};
   D.finish=()=>{const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont("helvetica","normal");doc.setFontSize(7.3);doc.setTextColor(...GR);
@@ -1058,6 +1089,8 @@ function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M={...P.mes,traitP
     D.table([{t:"Emplacement",w:92},{t:"Température eau chaude",w:48},{t:"Pression",w:42}],eaux.map(r=>({cells:[r.lieu||"-",valU(r.t,"°C")||"-",valU(r.p,"bar")||"-"]})),{fs:8.4})}
   if((M.eaux||[]).some(r=>(r.ph||[]).length||(r.php||[]).length)){D.h2("Photos des points d'eau");
     M.eaux.forEach((r,j)=>{for(const [f,l] of [["ph","température"],["php","pression"]]){if(!(r[f]||[]).length)continue;D.need(52);D.para(`${eauName(r,j)} - ${l}`,8.6,"bold",GR);D.photos(r[f],57,45)}})}
+  const eqs=(M.equips||[]).filter(r=>String(r.lieu||"").trim()||(r.ph||[]).length);
+  if(eqs.length){D.h2("Équipements posés");M.equips.forEach((r,j)=>{if(!eqs.includes(r))return;D.need((r.ph||[]).length?52:8);D.para(eqName(r,j),8.6,"bold",GR);if((r.ph||[]).length)D.photos(r.ph,57,45)})}
   if(String(M.obs||"").trim()){D.h2("Observations / réserves");D.para(M.obs)}
   for(const [t,fs] of photoGroups(P)){const used=fs.filter(([f])=>phPDF(P,f).length);if(!used.length)continue;
     D.h2("Photos - "+t);for(const [f,l] of used){if(used.length>1||fs.length>1){D.need(52);D.para(l,8.6,"bold",GR)}D.photos(phPDF(P,f),57,45)}}
