@@ -137,7 +137,7 @@ async function kvGet(k){try{const d=await idb();return await new Promise(res=>{c
 async function kvPut(k,v){try{const d=await idb();await new Promise(res=>{const tx=d.transaction("kv","readwrite");tx.oncomplete=res;tx.onerror=res;tx.onabort=res;setTimeout(res,8000);tx.objectStore("kv").put(v,k)})}catch(e){}}
 async function kvDel(k){try{const d=await idb();await new Promise(res=>{const tx=d.transaction("kv","readwrite");tx.objectStore("kv").delete(k);tx.oncomplete=res;tx.onerror=res})}catch(e){}}
 
-function blankCfg(){return{id:"cfg",ent:{id:"ent",nom:"",adresse:"",siret:"",attCap:"",tel:"",mail:"",logo:null},techs:[],dets:[],sigTech:null,defTech:"",defDet:"",trait:{id:"trait",nom:"",ph:[]}}}
+function blankCfg(){return{id:"cfg",ent:{id:"ent",nom:"",adresse:"",siret:"",attCap:"",tel:"",mail:"",logo:null},techs:[],dets:[],sigTech:null,defTech:"",defDet:"",trait:{id:"trait",nom:"",ph:[],docs:[]}}}
 let CFG=blankCfg(),INDEX=[],C=null,saveT=null,cfgT=null;
 function summary(c){return{id:c.id,nom:c.nom,client:c.clientNom,adresse:c.siteAdr||c.clientAdr,nb:c.pacs.length,ok:c.pacs.filter(p=>status(p,c).ok).length,exemple:!!c.exemple,maj:Date.now()}}
 function save(){if(!C)return;const c=C;clearTimeout(saveT);saveT=setTimeout(()=>{saveT=null;persist(c)},300)}
@@ -199,6 +199,17 @@ const sigT=p=>p.sig.tech||(sigMienne(p)?CFG.sigTech:null);
 const trProd=p=>String(p.mes.traitProd||"").trim()||(isEau(p.type)?String(CFG.trait.nom||"").trim():"");
 const trPhotos=p=>(p.photos.traitEau||[]).length?p.photos.traitEau:isEau(p.type)?CFG.trait.ph||[]:[];
 const phPDF=(p,f)=>f==="traitEau"?trPhotos(p):p.photos[f]||[];
+/* Documents du produit de traitement (PDF ou Word) : ceux de la PAC, sinon ceux des Réglages (PAC air/eau).
+   Un PDF est ajouté à la fin du PV (mêmes pages) ; un Word part en pièce jointe à côté du PV. */
+const trDocs=p=>(p.mes.traitDocs||[]).length?p.mes.traitDocs:isEau(p.type)?CFG.trait.docs||[]:[];
+const DOC_TYPES={"application/pdf":"pdf","application/msword":"doc","application/vnd.openxmlformats-officedocument.wordprocessingml.document":"docx"};
+const docExt=d=>DOC_TYPES[d.mime]||"pdf",estPdf=d=>d.mime==="application/pdf";
+const docOk=d=>d&&typeof d==="object"&&DOC_TYPES[d.mime]&&typeof d.data==="string"&&d.data.startsWith("data:"+d.mime+";base64,")&&typeof d.nom==="string";
+const tailleTxt=n=>n>=1048576?(Math.round(n/104857.6)/10+" Mo").replace(".",","):Math.max(1,Math.round(n/1024))+" Ko";
+function docRow(o,f){const L=o[f]||[];
+  return`${L.map(d=>`<div class="docl"><span class="docn">${estPdf(d)?"PDF":"Word"} · ${esc(d.nom)} <small>(${tailleTxt(d.taille||0)})</small></span><button class="rdel" type="button" aria-label="Retirer le document" data-act="delDoc" data-id="${o.id}" data-f="${f}" data-p="${d.id}">×</button></div>
+   ${confirmDel===d.id?`<div class="confirm"><span>Retirer ce document ?</span><button class="btn danger sm" type="button" data-act="delDoc" data-id="${o.id}" data-f="${f}" data-p="${d.id}">Retirer</button><button class="btn sm" type="button" data-act="cancelDel">Annuler</button></div>`:""}`).join("")}
+   <button class="btn sm" type="button" data-act="addDoc" data-id="${o.id}" data-f="${f}">+ Joindre un PDF ou un Word</button>`}
 function status(p,c){c=c||C;
   const miss=[];
   if(!p.serUE)miss.push("n° de série UE");
@@ -297,6 +308,7 @@ function reparer(c){let n=0;const vus=new Set();
     p.mes.equips=(Array.isArray(p.mes.equips)?p.mes.equips:[]).filter(r=>r&&typeof r==="object");
     for(const r of p.mes.equips){un(r);photos(r)}
     photos(p.photos);
+    if(p.mes.traitDocs!==undefined){const L=Array.isArray(p.mes.traitDocs)?p.mes.traitDocs:[];p.mes.traitDocs=L.filter(docOk);n+=L.length-p.mes.traitDocs.length;p.mes.traitDocs.forEach(un)}
     for(const k of ["tech","client"])if(p.sig[k]&&!imgOk(p.sig[k])){p.sig[k]=null;n++}
     if(p.uis!==undefined)p.uis=(Array.isArray(p.uis)?p.uis:[]).filter(u=>u&&typeof u==="object");
     syncUI(p);(p.uis||[]).forEach(un);
@@ -340,7 +352,8 @@ function renderCfg(){
   <h2 class="sec">Traitement de l'eau (chauffage)</h2>
   <div class="box">${fld(CFG.trait,"nom","Nom du produit","text",{full:1,ph:"Ex. : inhibiteur de corrosion, désembouant…"})}
    <span class="label">Photos du produit</span>${photoRow(CFG.trait,"ph")}
-   <span class="hint">Mis automatiquement sur chaque PAC air/eau (contrôles, PV et photos) : plus besoin de le refaire. Tu peux toujours mettre un autre produit ou d'autres photos sur une PAC.</span></div>
+   <span class="label">Documents du produit (fiche technique, fiche de sécurité…)</span>${docRow(CFG.trait,"docs")}
+   <span class="hint">Mis automatiquement sur chaque PAC air/eau (contrôles, PV, photos et documents) : plus besoin de le refaire. Un PDF est ajouté à la fin du PV ; un Word part en pièce jointe avec le PV. Tu peux toujours mettre un autre produit ou d'autres photos sur une PAC.</span></div>
   <h2 class="sec">Ma signature</h2>
   <div class="box sigbox"><div class="sigimg" data-act="padTechCfg">${CFG.sigTech?`<img src="${CFG.sigTech}" alt="Signature">`:"Touche pour signer"}</div>
    <span class="hint">Mise automatiquement sur le PV et le Cerfa de chaque PAC : plus besoin de re-signer. Tu peux toujours signer à la main sur une PAC.</span>${CFG.sigTech?`<button class="btn sm danger" type="button" data-act="delSigCfg">Effacer ma signature</button>`:""}</div>
@@ -427,7 +440,9 @@ function tabMes(P){const M=P.mes;
       ${!String(M.traitProd||"").trim()&&CFG.trait.nom?`<span class="hint">Produit des Réglages : <b>${esc(CFG.trait.nom)}</b>, mis automatiquement. Écris dans la case pour en mettre un autre sur cette PAC.</span>`:""}
       <div><span class="label">Photos du traitement de l'eau</span>${photoRow(P.photos,"traitEau")}
       ${!(P.photos.traitEau||[]).length&&(CFG.trait.ph||[]).length?`<span class="hint">Photos des Réglages, mises automatiquement :</span><div class="photos">${CFG.trait.ph.map(x=>`<div class="th"><img src="${x.img}" alt=""></div>`).join("")}</div><span class="hint">Ajoute des photos ici pour les remplacer sur cette PAC.</span>`
-       :`<span class="hint">Bidon, étiquette du produit, étiquette posée sur le réseau.</span>`}</div>`:""}
+       :`<span class="hint">Bidon, étiquette du produit, étiquette posée sur le réseau.</span>`}</div>
+      <div><span class="label">Documents du produit (PDF ou Word)</span>${docRow(M,"traitDocs")}
+      ${!(M.traitDocs||[]).length&&(CFG.trait.docs||[]).length?`<span class="hint">Documents des Réglages, joints automatiquement : ${esc(CFG.trait.docs.map(d=>d.nom).join(", "))}. Joins-en ici pour les remplacer sur cette PAC.</span>`:`<span class="hint">Un PDF est ajouté à la fin du PV ; un Word part en pièce jointe avec le PV.</span>`}</div>`:""}
      ${k.length&&d<k.length?`<button class="btn sm" type="button" data-act="allOk" data-s="${s.id}">Tout le reste OK</button>`:""}</div></details>${s.rel&&isEau(P.type)?radBox(P):""}`}).join("");
   const nc=SECTIONS.flatMap(s=>secItems(s,P.type)).filter(i=>i.k&&M[i.f]==="nc");
   return`${nc.length?`<div class="note bad"><b>${nc.length} point${nc.length>1?"s":""} non conforme${nc.length>1?"s":""}</b> : ${esc(nc.map(i=>i.l).join(" ; "))}. Précise-les dans les observations.</div>`:""}
@@ -822,7 +837,7 @@ const ACT={
   dupPac(t){const src=C.pacs.find(p=>p.id===t.dataset.id);if(!src)return;const P=blankPac();
     for(const k of["type","marque","gamme","modUE","modUI","nbUI","puis","fluide","prg","chargeUsine","scelle","tech","det","cerfaOn"])P[k]=src[k];
     /* les contrôles et réglages sont repris, pas les relevés ni les observations */
-    for(const [k,v] of Object.entries(src.mes))if(k!=="id"&&k!=="obs"&&k!=="rads"&&k!=="eaux"&&k!=="equips"&&!REL_KEYS.has(k))P.mes[k]=v;
+    for(const [k,v] of Object.entries(src.mes))if(k!=="id"&&k!=="obs"&&k!=="rads"&&k!=="eaux"&&k!=="equips"&&k!=="traitDocs"&&!REL_KEYS.has(k))P.mes[k]=v;
     if(src.type==="aax"){syncUI(src);P.uis=src.uis.map(u=>({id:uid(),mod:u.mod||"",ser:"",loc:""}));P.nbUI=String(P.uis.length)}
     P.cerfa.nature=src.cerfa.nature;P.cerfa.detAuto=src.cerfa.detAuto;P.date=src.date||today();
     C.pacs.push(P);save();PT="equip";go({v:"pac",id:P.id});toast("PAC dupliquée : renseigne le repère et les n° de série.")},
@@ -852,6 +867,10 @@ const ACT={
   addEq(){addPt(TQ)},delEq(t){delPt(TQ,t)},
   radLuOui(){const P=curPac(),r=P&&radLu&&ptsT(P).find(r=>r.id===radLu.id);if(r){r.t=radLu.v;save()}radLu=null;redessiner()},
   radLuNon(){radLu=null;redessiner()},
+  /* documents (PDF, Word) */
+  addDoc(t){docCible={id:t.dataset.id,f:t.dataset.f};$("inDoc").click()},
+  delDoc(t){const o=byId(t.dataset.id);if(!o)return;const id=t.dataset.p;if(confirmDel!==id){confirmDel=id;redessiner();return}
+    confirmDel=null;o[t.dataset.f]=(o[t.dataset.f]||[]).filter(d=>d.id!==id);touched(o);redessiner();toast("Document retiré.")},
   /* Cerfa */
   cerfaOn(){curPac().cerfaOn=true;save();render()},
   cerfaOff(){curPac().cerfaOn=false;save();render();window.scrollTo(0,0)},
@@ -912,6 +931,14 @@ $("inLogo").onchange=async()=>{const f=$("inLogo").files[0];$("inLogo").value=""
     if(logoCible==="client"){if(!C)return;C.logoClient=l;save();ouvertClient=true;redessiner();toast("Logo du client enregistré.")}
     else{CFG.ent.logo=l;saveCfg();redessiner();toast("Logo enregistré.")}}
   catch(e){toast("Cette image ne peut pas servir de logo. Choisis un fichier PNG ou JPEG.")}};
+/* documents joints : PDF ou Word, 15 Mo au plus chacun */
+let docCible=null;
+$("inDoc").onchange=async()=>{const fs=[...$("inDoc").files];$("inDoc").value="";const c=docCible;docCible=null;if(!c||!fs.length)return;const o=byId(c.id);if(!o)return;
+  let n=0;for(const f of fs){const ext=(f.name.split(".").pop()||"").toLowerCase(),mime=Object.keys(DOC_TYPES).find(m=>DOC_TYPES[m]===ext)||(DOC_TYPES[f.type]?f.type:null);
+    if(!mime){toast(`${f.name} : seuls les PDF et les Word (.doc, .docx) sont acceptés.`);continue}
+    if(f.size>15*1048576){toast(`${f.name} : trop gros (15 Mo au plus).`);continue}
+    const data="data:"+mime+";base64,"+await b64(f);(o[c.f]=o[c.f]||[]).push({id:uid(),nom:f.name,mime,data,taille:f.size});n++}
+  if(n){touched(o);redessiner();toast(n>1?`${n} documents joints.`:"Document joint.")}};
 $("inJson").onchange=async()=>{const f=$("inJson").files[0];$("inJson").value="";if(!f)return;
   try{const d=JSON.parse(await f.text());if(!d||!Array.isArray(d.pacs))throw 0;
     d.exemple=false;if(typeof d.id!=="string"||!ID_OK.test(d.id)||INDEX.some(x=>x.id===d.id))d.id=uid();
@@ -925,7 +952,7 @@ function b64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onl
 window.__onSaved=ok=>{if(ok===null)return;toast(ok?"Fichier enregistré.":"L'enregistrement a échoué. Choisis un autre dossier.")};
 window.__onShareFailed=()=>toast("Impossible d'ouvrir le partage. Utilise « Enregistrer ».");
 window.__onSavedMulti=(n,total)=>{if(n===null)return;toast(n===total?`${n} fichiers enregistrés dans le dossier choisi.`:n?`${n} fichiers enregistrés sur ${total} : recommence dans un autre dossier.`:"L'enregistrement a échoué. Choisis un autre dossier (pas la racine de Téléchargements : un sous-dossier).")};
-const mimeDe=nom=>nom.endsWith(".pdf")?"application/pdf":"application/json";
+const mimeDe=nom=>nom.endsWith(".pdf")?"application/pdf":nom.endsWith(".docx")?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":nom.endsWith(".doc")?"application/msword":"application/json";
 /* Version PC (navigateur) : partage du système s'il existe. Renvoie true si c'est fait, ou annulé par l'utilisateur. */
 async function partageWeb(files,titre,texte){if(!navigator.canShare)return false;let d=null;
   try{const fs=files.map(f=>new File([f.blob],f.name,{type:mimeDe(f.name)}));if(!navigator.canShare({files:fs}))return false;d={files:fs,title:titre,text:texte};await navigator.share(d);return true}
@@ -980,11 +1007,28 @@ async function exportDoc(kind,mode){if(busy)return;if(!window.jspdf){toast("Le m
       const base={pv:"pv-mise-en-service",cerfa:"cerfa-15497",both:"mise-en-service"}[kind];name=fname(base,"pdf",slug(pacName(P))+"-"+(P.date||today()));
       subject=`${{pv:"PV de mise en service",cerfa:"Fiche d'intervention fluides frigorigènes",both:"Mise en service"}[kind]} — ${pacModel(P)}${P.repere?" ("+P.repere+")":""}`;
       what={pv:"le procès-verbal de mise en service",cerfa:"la fiche d'intervention (Cerfa 15497*04)",both:"le procès-verbal de mise en service et la fiche d'intervention (Cerfa 15497*04)"}[kind]+` de votre pompe à chaleur ${pacModel(P)}`}
+    /* documents du traitement de l'eau : PDF collés à la fin, Word en pièces jointes */
+    if(kind!=="cerfa"){const pacs=kind==="dossier"?S:[P],extra=[];
+      if(files)for(const [j,fo] of files.entries()){const r=await joindre(fo.blob,[pacs[j]]);fo.blob=r.blob;extra.push(...r.extra)}
+      else{const r=await joindre(blob,pacs);blob=r.blob;extra.push(...r.extra)}
+      const vus=new Set();const ex=extra.filter(d=>!vus.has(d.id)&&vus.add(d.id));
+      if(ex.length){files=(files||[{name,blob}]).concat(ex.map(d=>({name:d.nom.replace(/[^\w.\- ]+/g,"_")||("document."+docExt(d)),blob:docBlob(d)})));what+=` ainsi que ${ex.length>1?"les documents":"le document"} du produit de traitement de l'eau`}}
     const body=`Bonjour,\n\nVeuillez trouver ci-joint ${what}.\n\nNous vous rappelons que l'entretien de votre pompe à chaleur est obligatoire tous les deux ans. Conservez ces documents : ils vous seront demandés en cas de garantie.\n\nCordialement,${sig?"\n"+sig:""}`;
     const mail={to:C.clientMail?[C.clientMail.trim()]:[],subject,body};
     await offrir(files||[{name,blob}],mode,mail)}
   catch(e){console.error(e);toast("La création du PDF a échoué.")}finally{busy=false}}
 
+/* Ajoute à la fin du PDF les pages des documents PDF du traitement de l'eau (pdf-lib). Les Word, et un PDF
+   illisible ou protégé, sont rendus à part pour partir en pièces jointes. */
+function docBlob(d){const b=atob(d.data.split(",")[1]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Blob([u],{type:d.mime})}
+async function joindre(blob,pacs){const vus=new Set(),docs=[];for(const p of pacs)for(const d of trDocs(p))if(!vus.has(d.id)){vus.add(d.id);docs.push(d)}
+  if(!docs.length)return{blob,extra:[]};const extra=docs.filter(d=>!estPdf(d)),pdfs=docs.filter(estPdf);
+  if(!pdfs.length)return{blob,extra};if(!window.PDFLib)return{blob,extra:extra.concat(pdfs)};
+  try{const out=await PDFLib.PDFDocument.load(new Uint8Array(await blob.arrayBuffer()));
+    for(const d of pdfs){try{const src=await PDFLib.PDFDocument.load(new Uint8Array(await docBlob(d).arrayBuffer()),{ignoreEncryption:true});
+        for(const pg of await out.copyPages(src,src.getPageIndices()))out.addPage(pg)}catch(e){extra.push(d)}}
+    return{blob:new Blob([await out.save()],{type:"application/pdf"}),extra}}
+  catch(e){return{blob,extra:extra.concat(pdfs)}}}
 /* ---------------- PDF ---------------- */
 /* jsPDF (police Helvetica) ne connaît pas tous les caractères : on les remplace par leur équivalent simple */
 function txt(s){return String(s??"").replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d\u00ab\u00bb]/g,'"').replace(/[\u2013\u2014]/g,"-").replace(/\u2026/g,"...").replace(/[\u00a0\u202f]/g," ").replace(/\u0153/g,"oe").replace(/\u0152/g,"OE").replace(/\u2082/g,"2").replace(/\u2264/g,"<=").replace(/\u2265/g,">=")}
@@ -1097,6 +1141,9 @@ function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M={...P.mes,traitP
     D.table([{t:"Emplacement",w:128},{t:"Température",w:54}],rads.map(r=>({cells:[r.lieu||"-",String(r.t||"").trim()?String(r.t).trim()+" °C":"-"]})),{fs:8.4});
     const rph=(M.rads||[]).filter(r=>(r.ph||[]).length);
     if(rph.length){D.h2("Photos des radiateurs");M.rads.forEach((r,j)=>{if(!(r.ph||[]).length)return;D.need(52);D.para(radName(r,j),8.6,"bold",GR);D.photos(r.ph,57,45)})}}
+  const tdocs=trDocs(P);
+  if(tdocs.length){D.h2("Traitement de l'eau - documents du produit");
+    D.table([{t:"Document",w:128},{t:"Où le trouver",w:54}],tdocs.map(d=>({cells:[d.nom,estPdf(d)?"pages jointes à la fin":"fichier joint séparé"]})),{fs:8.4})}
   const plomb=PLOMB.items.filter(i=>M[i.f]),eaux=(M.eaux||[]).filter(r=>[r.lieu,r.t,r.p].some(v=>String(v||"").trim()));
   if(plomb.length){D.h2("Plomberie - réseaux");D.table([{t:"Point de contrôle",w:128},{t:"Résultat",w:54}],plomb.map(i=>({cells:[i.l,valTxt(M,i)],colors:[null,M[i.f]==="ok"?OKC:M[i.f]==="nc"?BADC:null]})),{fs:8.4})}
   if(eaux.length){D.h2("Points d'eau : eau chaude et pression");
@@ -1316,4 +1363,4 @@ async function codeCreer(){const nom=codeNom.trim();if(!nom){toast("Écris d'abo
   L.unshift({id:uid(),nom,mail:codeMail.trim(),code,h,date:today(),retire:""});codeNom="";codeMail="";saveCfg();redessiner();toast(`Code de ${nom} : ${code}. Active-le sur GitHub.`,5000)}
 
 /* ---------------- Démarrage ---------------- */
-(async()=>{await acces();CFG=Object.assign(blankCfg(),(await kvGet("cfg"))||{});INDEX=(await kvGet("index"))||[];render();webDemarrer()})();
+(async()=>{await acces();CFG=Object.assign(blankCfg(),(await kvGet("cfg"))||{});CFG.trait=Object.assign({id:"trait",nom:"",ph:[],docs:[]},CFG.trait||{});CFG.trait.docs=(Array.isArray(CFG.trait.docs)?CFG.trait.docs:[]).filter(docOk);INDEX=(await kvGet("index"))||[];render();webDemarrer()})();

@@ -11,7 +11,7 @@
    ===================================================================== */
 const VERSION="__VERSION__";
 const APPLI="mespac-appli-"+VERSION,LECTEUR="mespac-lecteur-__LECTEUR__";
-const COEUR=["./","index.html","app.js","plaque.js","ecran.js","afficheur.js","lecteur-web.js","jspdf.umd.min.js","manifest.webmanifest",
+const COEUR=["./","index.html","app.js","plaque.js","ecran.js","afficheur.js","lecteur-web.js","jspdf.umd.min.js","pdf-lib.min.js","manifest.webmanifest",
   "icons/icone-180.png","icons/icone-192.png","icons/icone-512.png"];
 
 self.addEventListener("install",e=>{e.waitUntil(caches.open(APPLI).then(c=>c.addAll(COEUR.map(u=>new Request(u,{cache:"reload"})))).then(()=>self.skipWaiting()))});
