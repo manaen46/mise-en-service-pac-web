@@ -808,8 +808,8 @@ const ACT={
   importJson(){$("inJson").click()},
   delChantier(){confirmDel="chantier";render()},
   async delChantierYes(){const id=C.id;clearTimeout(saveT);saveT=null;await kvDel("c:"+id);INDEX=INDEX.filter(x=>x.id!==id);await kvPut("index",INDEX);C=null;showHome();toast("Chantier supprimé.")},
-  async backup(){await flush();offrir([{name:fname("sauvegarde-mes","json"),blob:new Blob([JSON.stringify(C)],{type:"application/json"})}],"save")},
-  async backupShare(){await flush();offrir([{name:fname("sauvegarde-mes","json"),blob:new Blob([JSON.stringify(C)],{type:"application/json"})}],"share")},
+  backup(){sauvegarde("save")},
+  backupShare(){sauvegarde("share")},
   /* dossier du chantier et documents d'une PAC */
   dosPac(t){const d=dos();if(t.checked)d.off.delete(t.dataset.id);else d.off.add(t.dataset.id);dosMaj()},
   dosTous(){const d=dos();if(dosSel().length===C.pacs.length)C.pacs.forEach(p=>d.off.add(p.id));else d.off.clear();dosMaj()},
@@ -936,6 +936,13 @@ function relancer(d,n){const t=$("toast");clearTimeout(t._t);t.textContent="";co
 function telecharger(f){const a=document.createElement("a");a.href=URL.createObjectURL(f.blob);a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000)}
 /* Remet un ou plusieurs fichiers à l'utilisateur. mode : "mail" (destinataire, objet et texte pré-remplis), "save" ou "share".
    Plusieurs fichiers : tous joints au même mail, partagés ensemble, ou rangés d'un coup dans un dossier choisi. */
+/* Sauvegarde du chantier (tout, photos comprises) : taille annoncée, erreur dite clairement */
+async function sauvegarde(mode){if(busy)return;busy=true;
+  try{await flush();const blob=new Blob([JSON.stringify(C)],{type:"application/json"}),mo=blob.size/1048576;
+    toast(`Préparation de la sauvegarde (${mo<1?"moins d'1":Math.round(mo)} Mo)…`);await pause();
+    await offrir([{name:fname("sauvegarde-mes","json"),blob}],mode)}
+  catch(e){toast("La sauvegarde n'a pas pu être préparée : mémoire du téléphone pleine ? Ferme les autres applis et réessaie.")}
+  finally{busy=false}}
 async function offrir(files,mode,mail){const n=files.length,envoi=mode==="mail"&&mail;
   if(!NATIVE){
     /* iPhone : « Enregistrer » passe aussi par le partage, qui propose « Enregistrer dans Fichiers » (un téléchargement s'y ouvre mal dans une appli installée) */
@@ -947,7 +954,12 @@ async function offrir(files,mode,mail){const n=files.length,envoi=mode==="mail"&
     return}
   if(n>1){NATIVE.multiStart();for(const f of files)NATIVE.multiAdd(f.name,mimeDe(f.name),await b64(f.blob));
     if(mode==="save")NATIVE.multiSave();else NATIVE.multiMail(envoi?mail.to.join(","):"",mail?mail.subject:"",envoi?mail.body:"");return}
-  const f=files[0],mime=mimeDe(f.name),data=await b64(f.blob);
+  const f=files[0],mime=mimeDe(f.name);
+  /* par morceaux de 768 Ko (multiple de 3 octets : chaque morceau se code en base64 à part) : un gros fichier ne passe pas d'un bloc */
+  if(NATIVE.fileStart){if(!NATIVE.fileStart(f.name))throw new Error("début");
+    for(let o=0;o<f.blob.size;o+=786432)if(!NATIVE.fileChunk(await b64(f.blob.slice(o,o+786432))))throw new Error("morceau");
+    if(!NATIVE.fileEnd(mode==="save"&&!envoi?"save":"share",f.name,mime,envoi?mail.to.join(","):"",mail?mail.subject:f.name,envoi?mail.body:""))throw new Error("fin");return}
+  const data=await b64(f.blob);
   if(envoi)NATIVE.mail(f.name,mime,data,mail.to.join(","),mail.subject,mail.body);
   else if(mode==="save")NATIVE.save(f.name,mime,data);else NATIVE.share(f.name,mime,data)}
 async function exportDoc(kind,mode){if(busy)return;if(!window.jspdf){toast("Le module PDF n'a pas pu se charger.");return}busy=true;toast("Création du PDF…");
