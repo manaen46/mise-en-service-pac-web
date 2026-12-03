@@ -133,7 +133,8 @@ const VAL={ok:"OK",nc:"Non conforme",so:"Sans objet"};
 /* ---------------- Stockage (IndexedDB) ---------------- */
 function idb(){return new Promise((res,rej)=>{try{const r=indexedDB.open("mes-pac",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
 async function kvGet(k){try{const d=await idb();return await new Promise(res=>{const t=d.transaction("kv").objectStore("kv").get(k);t.onsuccess=()=>res(t.result??null);t.onerror=()=>res(null)})}catch(e){return null}}
-async function kvPut(k,v){try{const d=await idb();await new Promise(res=>{const tx=d.transaction("kv","readwrite");tx.objectStore("kv").put(v,k);tx.oncomplete=res;tx.onerror=res})}catch(e){}}
+/* écriture locale : ne bloque jamais (transaction annulée, mémoire pleine : on rend la main au bout de 8 s au pire) */
+async function kvPut(k,v){try{const d=await idb();await new Promise(res=>{const tx=d.transaction("kv","readwrite");tx.oncomplete=res;tx.onerror=res;tx.onabort=res;setTimeout(res,8000);tx.objectStore("kv").put(v,k)})}catch(e){}}
 async function kvDel(k){try{const d=await idb();await new Promise(res=>{const tx=d.transaction("kv","readwrite");tx.objectStore("kv").delete(k);tx.oncomplete=res;tx.onerror=res})}catch(e){}}
 
 function blankCfg(){return{id:"cfg",ent:{id:"ent",nom:"",adresse:"",siret:"",attCap:"",tel:"",mail:"",logo:null},techs:[],dets:[],sigTech:null,defTech:"",defDet:"",trait:{id:"trait",nom:"",ph:[]}}}
@@ -343,7 +344,8 @@ function renderCfg(){
   <h2 class="sec">Ma signature</h2>
   <div class="box sigbox"><div class="sigimg" data-act="padTechCfg">${CFG.sigTech?`<img src="${CFG.sigTech}" alt="Signature">`:"Touche pour signer"}</div>
    <span class="hint">Mise automatiquement sur le PV et le Cerfa de chaque PAC : plus besoin de re-signer. Tu peux toujours signer à la main sur une PAC.</span>${CFG.sigTech?`<button class="btn sm danger" type="button" data-act="delSigCfg">Effacer ma signature</button>`:""}</div>
-  ${codesBox()}`}
+  ${codesBox()}
+  <p class="hint" style="text-align:center;margin-top:18px">${NATIVE&&NATIVE.version?`Appli Android version ${esc(String(NATIVE.version()))}`:"Version web"}</p>`}
 function addYears(d,n){const x=new Date(d+"T12:00:00");x.setFullYear(x.getFullYear()+n);return x.toISOString().slice(0,10)}
 
 /* ---------------- Chantier ---------------- */
@@ -937,8 +939,8 @@ function telecharger(f){const a=document.createElement("a");a.href=URL.createObj
 /* Remet un ou plusieurs fichiers à l'utilisateur. mode : "mail" (destinataire, objet et texte pré-remplis), "save" ou "share".
    Plusieurs fichiers : tous joints au même mail, partagés ensemble, ou rangés d'un coup dans un dossier choisi. */
 /* Sauvegarde du chantier (tout, photos comprises) : taille annoncée, erreur dite clairement */
-async function sauvegarde(mode){if(busy)return;busy=true;
-  try{await flush();const blob=new Blob([JSON.stringify(C)],{type:"application/json"}),mo=blob.size/1048576;
+async function sauvegarde(mode){if(busy){toast("Patiente, une opération est en cours…");return}busy=true;
+  try{toast("Préparation de la sauvegarde…");await pause();await Promise.race([flush(),new Promise(r=>setTimeout(r,5000))]);const blob=new Blob([JSON.stringify(C)],{type:"application/json"}),mo=blob.size/1048576;
     toast(`Préparation de la sauvegarde (${mo<1?"moins d'1":Math.round(mo)} Mo)…`);await pause();
     await offrir([{name:fname("sauvegarde-mes","json"),blob}],mode)}
   catch(e){toast("La sauvegarde n'a pas pu être préparée : mémoire du téléphone pleine ? Ferme les autres applis et réessaie.")}
