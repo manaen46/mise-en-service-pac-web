@@ -27,7 +27,9 @@ const fr=(n,d)=>(Math.round(n*Math.pow(10,d))/Math.pow(10,d)).toLocaleString("fr
 const BACK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 
 /* ---------------- Référentiel ---------------- */
-const TYPES={aes:"Air/eau split",aem:"Air/eau monobloc",aam:"Air/air mono-split",aax:"Air/air multi-split"};
+const TYPES={aes:"Air/eau split",aem:"Air/eau monobloc",aam:"Air/air mono-split",aax:"Air/air multi-split",pb:"Plomberie seule (sans PAC)"};
+/* installation sans PAC (logement en plomberie seule, ballon…) : ni équipement PAC, ni contrôles PAC, ni fluide, ni Cerfa */
+const isPb=p=>p&&p.type==="pb";
 const isFrigo=t=>t!=="aem";            // liaisons frigorifiques faites sur place
 const isEau=t=>t==="aes"||t==="aem";
 const isAir=t=>t==="aam"||t==="aax";
@@ -156,7 +158,7 @@ const BAL_CK={
 const balItems=M=>BAL_CK[M.balType]||[];
 const plombOk=P=>PLOMB.items.every(i=>P.mes[i.f])&&balItems(P.mes).every(i=>P.mes[i.f]);
 const REL_KEYS=new Set(SECTIONS.find(s=>s.id==="rel").items.map(i=>i.f));
-const secItems=(s,t)=>(!s.only||s.only(t))?s.items.filter(i=>!i.only||i.only(t)):[];
+const secItems=(s,t)=>t==="pb"?[]:(!s.only||s.only(t))?s.items.filter(i=>!i.only||i.only(t)):[];
 const VAL={ok:"OK",nc:"Non conforme",so:"Sans objet"};
 
 /* ---------------- Stockage (IndexedDB) ---------------- */
@@ -185,7 +187,7 @@ function byId(id){for(const o of all())if(o.id===id)return o;return null}
 const pacOf=o=>C&&C.pacs.find(p=>p===o||p.mes===o||p.cerfa===o||p.sig===o||p.photos===o||(p.mes.rads||[]).includes(o)||(p.mes.eaux||[]).includes(o)||(p.mes.equips||[]).includes(o)||(p.uis||[]).includes(o));
 const tech=id=>CFG.techs.find(t=>t.id===id);
 const det=id=>CFG.dets.find(d=>d.id===id);
-const pacName=(p,i)=>p.repere||`PAC ${i!=null?i+1:C.pacs.indexOf(p)+1}`;
+const pacName=(p,i)=>p.repere||`${isPb(p)?"Installation":"PAC"} ${i!=null?i+1:C.pacs.indexOf(p)+1}`;
 /* Gammes proposées selon la marque et le type de PAC. Liste indicative (sites des fabricants, novembre 2026) : la case reste libre. */
 const GAMMES={
  "Atlantic":{eau:["Alféa Excellia","Alféa Excellia Duo","Alféa Extensa","Alféa Extensa Duo","Alféa Hybrid Duo","Loria Duo"],air:["Takao","Zenkeo"]},
@@ -208,7 +210,7 @@ function syncUI(P){if(!P)return;
   /* retour à un mono-split : la première unité redevient l'unité intérieure */
   else if(Array.isArray(P.uis)&&P.uis.length&&!isEau(P.type)){const u=P.uis[0];if(!P.modUI)P.modUI=u.mod||"";if(!P.serUI)P.serUI=u.ser||"";if(!P.locUI)P.locUI=u.loc||""}}
 const uiVide=u=>!String(u.mod||"").trim()&&!String(u.ser||"").trim()&&!String(u.loc||"").trim();
-const pacModel=p=>[p.marque,p.gamme].filter(Boolean).join(" ")||"Modèle à préciser";
+const pacModel=p=>isPb(p)?"Plomberie":[p.marque,p.gamme].filter(Boolean).join(" ")||"Modèle à préciser";
 function charge(p){return num(p.chargeUsine)+num(p.chargeComp)}
 function teq(p){return charge(p)*num(p.prg)/1000}
 const famOf=p=>(FLUIDES[p.fluide]||FLUIDES.Autre).fam;
@@ -246,10 +248,10 @@ function docRow(o,f){const L=o[f]||[];
    <button class="btn sm" type="button" data-act="addDoc" data-id="${o.id}" data-f="${f}">+ Joindre un PDF ou un Word</button>`}
 function status(p,c){c=c||C;
   const miss=[];
-  if(!p.serUE)miss.push("n° de série UE");
+  if(!p.serUE&&!isPb(p))miss.push("n° de série UE");
   let todo=0,done=0;for(const s of SECTIONS)for(const i of secItems(s,p.type)){if(!i.k)continue;todo++;if(p.mes[i.f])done++}
   if(done<todo)miss.push(`${todo-done} contrôle${todo-done>1?"s":""}`);
-  if(p.cerfaOn&&isCerfaIncomplete(p,c))miss.push("Cerfa");
+  if(p.cerfaOn&&!isPb(p)&&isCerfaIncomplete(p,c))miss.push("Cerfa");
   if(!sigT(p))miss.push("signature technicien");
   if(!p.sig.client)miss.push("signature client");
   return{ok:!miss.length,miss,todo,done}}
@@ -332,7 +334,7 @@ function reparer(c){let n=0;const vus=new Set();
   c.pacs=(Array.isArray(c.pacs)?c.pacs:[]).filter(p=>p&&typeof p==="object");
   for(const p of c.pacs){const b=blankPac(),enLH=!!(p.mes&&typeof p.mes==="object"&&p.mes.debitU!=="lmin");
     for(const k of Object.keys(b))if(p[k]===undefined||p[k]===null)p[k]=b[k];
-    if(!TYPES[p.type])p.type="aes";
+    if(!TYPES[p.type])p.type="aes";if(p.type==="pb")p.cerfaOn=false;
     for(const k of ["mes","photos","sig","cerfa"])p[k]=fiche(p[k],b[k]);
     un(p);un(p.mes);un(p.cerfa);un(p.sig);un(p.photos);
     p.mes.rads=(Array.isArray(p.mes.rads)?p.mes.rads:[]).filter(r=>r&&typeof r==="object");
@@ -412,7 +414,7 @@ function renderChantier(){
   <h2 class="sec">Installations <span class="n">${C.pacs.length?`${nOk}/${C.pacs.length} terminée${nOk>1?"s":""}`:""}</span></h2>
   <div class="list">${C.pacs.map((p,i)=>{const s=status(p);return`<button class="card" type="button" data-act="openPac" data-id="${p.id}">
     <div class="num" style="${s.ok?"background:var(--ok);color:#fff":""}">${i+1}</div>
-    <div class="m"><b><mark class="repere">${esc(pacName(p,i))}</mark></b><span>${esc(pacModel(p))} · ${esc(TYPES[p.type])}${p.serUE?" · N° "+esc(p.serUE):""}</span>
+    <div class="m"><b><mark class="repere">${esc(pacName(p,i))}</mark></b><span>${isPb(p)?esc(TYPES.pb):`${esc(pacModel(p))} · ${esc(TYPES[p.type])}${p.serUE?" · N° "+esc(p.serUE):""}`}</span>
      <div class="chips" style="margin-top:6px">${s.ok?`<span class="chip ok">Terminée</span>`:s.miss.slice(0,3).map(m=>`<span class="chip warn">${esc(m)}</span>`).join("")}</div></div></button>`}).join("")||`<div class="empty"><b>Aucune installation</b><span class="hint">Ajoute la première installation de ce chantier (appartement, maison…).</span></div>`}</div>
   <div class="actions"><button class="btn primary wide" type="button" data-act="newPac">+ Ajouter une installation</button>${C.pacs.length?`<button class="btn wide" type="button" data-act="dupPac" data-id="${C.pacs[C.pacs.length-1].id}">+ Installation identique à la dernière</button>`:""}</div>
   ${C.pacs.length?dosBox():""}
@@ -429,7 +431,8 @@ function renderPac(){
   const i=C.pacs.indexOf(P),s=status(P);
   setTop(true,pacName(P,i),`${pacModel(P)} · ${C.clientNom||C.nom||"Chantier"}`);
   const sigOk=sigT(P)&&P.sig.client;
-  const tabs=[["equip","Équipement",!!P.serUE],["mes","Contrôles",s.done===s.todo],["plomb","Plomberie",plombOk(P)],["cerfa","Cerfa",!P.cerfaOn||!isCerfaIncomplete(P)],["sign","Photos & signatures",!!sigOk],["docs","Documents",null]];
+  if(isPb(P)&&(PT==="mes"||PT==="cerfa"))PT="plomb";
+  const tabs=isPb(P)?[["equip","Installation",true],["plomb","Plomberie",plombOk(P)],["sign","Photos & signatures",!!sigOk],["docs","Documents",null]]:[["equip","Équipement",!!P.serUE],["mes","Contrôles",s.done===s.todo],["plomb","Plomberie",plombOk(P)],["cerfa","Cerfa",!P.cerfaOn||!isCerfaIncomplete(P)],["sign","Photos & signatures",!!sigOk],["docs","Documents",null]];
   const body={equip:tabEquip,mes:tabMes,plomb:tabPlomb,cerfa:tabCerfa,sign:tabSign,docs:tabDocs}[PT](P);
   $("app").innerHTML=`<div class="ptab"><div class="tabs">${tabs.map(([k,l,ok])=>`<button type="button" class="${PT===k?"on":""}" data-act="ptab" data-k="${k}">${ok===null?"":`<span class="dot ${ok?"ok":""}"></span>`}${l}</button>`).join("")}</div></div>${body}`;
   const t=document.querySelector(".ptab .tabs button.on");if(t)t.scrollIntoView({inline:"center",block:"nearest"})}
@@ -441,9 +444,15 @@ function uisBox(P){const U=P.uis||[];
    +`<div class="actions"><button class="btn primary wide" type="button" data-act="addUi">+ Ajouter une unité intérieure</button>${U.length&&String(U[U.length-1].mod||"").trim()?`<button class="btn wide" type="button" data-act="addUi" data-same="1">+ Identique à la dernière</button>`:""}</div>`}
 function tabEquip(P){syncUI(P);setTimeout(()=>majGammes(P),0);
   const techOpts=[["","— Choisir —"],...CFG.techs.map(t=>[t.id,t.nom||"Sans nom"])];
+  if(isPb(P))return`<div class="box"><div class="grid2">
+   ${fld(P,"repere","Repère","text",{full:1,ph:"Ex. : Logement 12, Maison Dupont, Lot 4"})}
+   <div class="f full"><span class="label">Type d'installation</span>${radios(P,"type",Object.entries(TYPES))}</div>
+   ${fld(P,"date","Date de mise en service","date")}${selF(P,"tech","Technicien",techOpts)}</div>
+   <span class="hint">Plomberie seule : pas de PAC, pas de fluide, pas de Cerfa. Tout se remplit dans l'onglet Plomberie (réseaux, ballon d'eau chaude, points d'eau, équipements posés).</span></div>
+  <div class="actions"><button class="btn wide" type="button" data-act="dupPac" data-id="${P.id}">Dupliquer cette installation</button></div>`;
   return`<div class="box"><div class="grid2">
    ${fld(P,"repere","Repère","text",{full:1,ph:"Ex. : PAC salon, Maison Dupont, Lot 4"})}
-   <div class="f full"><span class="label">Type de PAC</span>${radios(P,"type",Object.entries(TYPES))}</div>
+   <div class="f full"><span class="label">Type d'installation</span>${radios(P,"type",Object.entries(TYPES))}</div>
    ${fld(P,"marque","Marque","text",{list:"dlMarques"})}${fld(P,"gamme","Gamme","text",{list:"dlGammes",ph:"Ex. : "+(gammesDe(P.marque,P.type)[0]||"Alféa Extensa Duo")})}
    ${fld(P,"puis","Puissance nominale","num",{u:"kW"})}${fld(P,"date","Date de mise en service","date")}</div></div>
   <h2 class="sec">Unité extérieure</h2>
@@ -560,7 +569,7 @@ function tabCerfa(P){const K=P.cerfa,E=CFG.ent,D=det(P.det),t=tranche(P);
   <div class="box">${fld(K,"obs","Observations","textarea")}</div>
   <button class="btn" type="button" data-act="cerfaOff">Pas de fiche d'intervention pour cette PAC</button>`}
 const uiLbl=P=>isEau(P.type)?"Module hydraulique":P.type==="aax"?"Unités intérieures":"Unité intérieure";
-function photoGroups(P){return[["Unité extérieure",[["plaqUE","Plaque signalétique"],["instUE","Installation"]]],[uiLbl(P),[["plaqUI","Plaque signalétique"],["instUI","Installation"]]],["Écran de la PAC",[["ecran","Relevés affichés (régulation)"]]],
+function photoGroups(P){if(isPb(P))return[...(P.mes.balType||(P.photos.ballon||[]).length?[[`Ballon d'eau chaude${P.mes.balType?" "+BAL_TYPES[P.mes.balType].toLowerCase():""}`,[["ballon","Ballon et raccordements"]]]]:[]),["Autres photos",[["plaques","Plaques"],["instal","Installation"]]]];return[["Unité extérieure",[["plaqUE","Plaque signalétique"],["instUE","Installation"]]],[uiLbl(P),[["plaqUI","Plaque signalétique"],["instUI","Installation"]]],["Écran de la PAC",[["ecran","Relevés affichés (régulation)"]]],
   ...(isEau(P.type)||(P.photos.traitEau||[]).length?[["Circuit hydraulique",[["traitEau","Traitement de l'eau"]]]]:[]),
   ...(P.mes.balType||(P.photos.ballon||[]).length?[[`Ballon d'eau chaude${P.mes.balType?" "+BAL_TYPES[P.mes.balType].toLowerCase():""}`,[["ballon","Ballon et raccordements"]]]]:[]),
   ...((P.photos.radiat||[]).length?[["Radiateurs (photos non classées)",[["radiat","Températures des radiateurs"]]]]:[]),["Autres photos",[["plaques","Plaques"],["instal","Installation"]]]]}
@@ -583,9 +592,9 @@ function tabSign(P){const S=P.sig,T=tech(P.tech);
 function tabDocs(P){const s=status(P);
   const box=(k,t,d)=>`<div class="export"><span class="label">${t}</span><span class="hint">${d}</span><div class="actions"><button class="btn primary wide" type="button" data-act="exp" data-k="${k}" data-m="mail">Envoyer par mail</button><button class="btn wide" type="button" data-act="exp" data-k="${k}" data-m="save">Enregistrer</button><button class="btn wide" type="button" data-act="exp" data-k="${k}" data-m="share">Partager…</button></div></div>`;
   return`${s.ok?`<div class="note"><b>Mise en service complète.</b></div>`:`<div class="note warn"><b>Encore à faire :</b> ${esc(s.miss.join(", "))}. Tu peux quand même sortir les documents.</div>`}
-  ${box("pv","PV de mise en service","Contrôles, relevés, réglages, photos des unités et signatures.")}
-  ${P.cerfaOn?box("cerfa","Fiche d'intervention Cerfa 15497*04","Cadres 1 à 14 et signatures opérateur / détenteur."):""}
-  ${P.cerfaOn?box("both","PV + Cerfa en un seul PDF","Les deux documents à la suite."):""}
+  ${box("pv","PV de mise en service",isPb(P)?"Plomberie, ballon, points d'eau, équipements posés, photos et signatures.":"Contrôles, relevés, réglages, photos des unités et signatures.")}
+  ${P.cerfaOn&&!isPb(P)?box("cerfa","Fiche d'intervention Cerfa 15497*04","Cadres 1 à 14 et signatures opérateur / détenteur."):""}
+  ${P.cerfaOn&&!isPb(P)?box("both","PV + Cerfa en un seul PDF","Les deux documents à la suite."):""}
   <span class="hint">${C.clientMail?`Le mail est pré-adressé à ${esc(C.clientMail)}.`:"Ajoute le mail du client sur la page du chantier pour qu'il soit pré-rempli."}</span>`}
 
 /* ---------------- Panneaux (technicien, détecteur, signature) ---------------- */
@@ -914,7 +923,7 @@ const ACT={
   delPac(){confirmDel=V.id;render()},
   delPacYes(){C.pacs=C.pacs.filter(p=>p.id!==V.id);save();go({v:"chantier"})},
   /* saisie : choix, cases à cocher, points de contrôle */
-  radio(t){const o=byId(t.dataset.id);if(!o)return;o[t.dataset.f]=t.dataset.v;if(t.dataset.f==="type"&&C.pacs.includes(o)){o.cerfaOn=t.dataset.v!=="aem";syncUI(o)}touched(o);redessiner()},
+  radio(t){const o=byId(t.dataset.id);if(!o)return;o[t.dataset.f]=t.dataset.v;if(t.dataset.f==="type"&&C.pacs.includes(o)){o.cerfaOn=t.dataset.v!=="aem"&&t.dataset.v!=="pb";if(t.dataset.v==="pb")o.mes.traitNon="1";else if(o.mes.traitNon==="1"&&!aPac(o))o.mes.traitNon="";syncUI(o)}touched(o);redessiner()},
   chk(t){const o=byId(t.dataset.id);if(!o)return;o[t.dataset.f]=t.checked;touched(o);redessiner()},
   ck(t){const o=byId(t.dataset.id);if(!o)return;o[t.dataset.f]=o[t.dataset.f]===t.dataset.v?"":t.dataset.v;save();
     /* mise à jour sur place (boutons et compteur de la section), sans redessiner la page */
@@ -1070,11 +1079,11 @@ async function exportDoc(kind,mode){if(busy)return;if(!window.jspdf){toast("Le m
       subject=un?`Mise en service — ${pacModel(un)}${un.repere?" ("+un.repere+")":""}${C.nom?" — "+C.nom:""}`:`Mise en service de vos pompes à chaleur${C.nom?" — "+C.nom:""}`;
       if(dos().sep&&n>1){
         /* un PDF par PAC : le numéro de la PAC dans le nom évite deux fichiers du même nom */
-        files=S.map(p=>{const D=newDoc();drawPV(D,p);if(p.cerfaOn)drawCerfa(D,p);return{name:fname("mise-en-service","pdf","pac"+String(C.pacs.indexOf(p)+1).padStart(2,"0")+"-"+slug(pacName(p))+"-"+(p.date||today())),blob:D.finish()}});
+        files=S.map(p=>{const D=newDoc();drawPV(D,p);if(p.cerfaOn&&!isPb(p))drawCerfa(D,p);return{name:fname("mise-en-service","pdf","pac"+String(C.pacs.indexOf(p)+1).padStart(2,"0")+"-"+slug(pacName(p))+"-"+(p.date||today())),blob:D.finish()}});
         what=`les dossiers de mise en service de vos ${n} pompes à chaleur (${docs}, un PDF par pompe à chaleur)`}
       else{blob=buildDossier(S);name=fname("dossier-mise-en-service","pdf",tout?"":un?"pac"+String(C.pacs.indexOf(un)+1).padStart(2,"0")+"-"+slug(pacName(un)):n+"-pac");
         what=un?`le dossier de mise en service de votre pompe à chaleur ${pacModel(un)} (${un.cerfaOn?"procès-verbal et fiche d'intervention":"procès-verbal"})`:`le dossier de mise en service de vos ${n} pompes à chaleur (${docs})`}}
-    else{const D=newDoc();if(kind!=="cerfa")drawPV(D,P);if(kind!=="pv")drawCerfa(D,P);blob=D.finish();
+    else{if(isPb(P)&&kind!=="pv")kind="pv";const D=newDoc();if(kind!=="cerfa")drawPV(D,P);if(kind!=="pv")drawCerfa(D,P);blob=D.finish();
       const base={pv:"pv-mise-en-service",cerfa:"cerfa-15497",both:"mise-en-service"}[kind];name=fname(base,"pdf",slug(pacName(P))+"-"+(P.date||today()));
       subject=`${{pv:"PV de mise en service",cerfa:"Fiche d'intervention fluides frigorigènes",both:"Mise en service"}[kind]} — ${pacModel(P)}${P.repere?" ("+P.repere+")":""}`;
       what={pv:"le procès-verbal de mise en service",cerfa:"la fiche d'intervention (Cerfa 15497*04)",both:"le procès-verbal de mise en service et la fiche d'intervention (Cerfa 15497*04)"}[kind]+` de votre pompe à chaleur ${pacModel(P)}`}
@@ -1084,7 +1093,11 @@ async function exportDoc(kind,mode){if(busy)return;if(!window.jspdf){toast("Le m
       else{const r=await joindre(blob,pacs);blob=r.blob;extra.push(...r.extra)}
       const vus=new Set();const ex=extra.filter(d=>!vus.has(d.id)&&vus.add(d.id));
       if(ex.length){files=(files||[{name,blob}]).concat(ex.map(d=>({name:d.nom.replace(/[^\w.\- ]+/g,"_")||("document."+docExt(d)),blob:docBlob(d)})));what+=` ainsi que ${ex.length>1?"les documents":"le document"} du produit de traitement de l'eau`}}
-    const body=`Bonjour,\n\nVeuillez trouver ci-joint ${what}.\n\nNous vous rappelons que l'entretien de votre pompe à chaleur est obligatoire tous les deux ans. Conservez ces documents : ils vous seront demandés en cas de garantie.\n\nCordialement,${sig?"\n"+sig:""}`;
+    /* plomberie seule : on ne parle pas de pompe à chaleur */
+    const tousPb=(kind==="dossier"?S:[P]).every(isPb);
+    if(tousPb){what=kind==="dossier"&&S.length>1?`les procès-verbaux de mise en service de vos ${S.length} installations de plomberie`:`le procès-verbal de mise en service de votre installation de plomberie`;
+      subject=`Mise en service — plomberie${(kind!=="dossier"?P:S[0]).repere&&(kind!=="dossier"||S.length===1)?" ("+(kind!=="dossier"?P:S[0]).repere+")":""}${C.nom?" — "+C.nom:""}`}
+    const body=`Bonjour,\n\nVeuillez trouver ci-joint ${what}.\n\n${tousPb?"":"Nous vous rappelons que l'entretien de votre pompe à chaleur est obligatoire tous les deux ans. "}Conservez ces documents : ils vous seront demandés en cas de garantie.\n\nCordialement,${sig?"\n"+sig:""}`;
     const mail={to:C.clientMail?[C.clientMail.trim()]:[],subject,body};
     await offrir(files||[{name,blob}],mode,mail)}
   catch(e){console.error(e);toast("La création du PDF a échoué.")}finally{busy=false}}
@@ -1154,9 +1167,9 @@ function newDoc(){
     D.y+=rowsN*5.3+3};
   /* bandeau du repère de la PAC, en gros sous l'en-tête, sur fond jaune vif : on voit tout de suite de quelle PAC parle le document
      (texte foncé sur jaune : reste lisible une fois imprimé en noir et blanc) */
-  D.repere=P=>{const h=13,w=D.W-2*D.M,i=C.pacs.indexOf(P),n=C.pacs.length,droite=[n>1&&i>=0?`PAC ${i+1} sur ${n}`:"",pacModel(P)].filter(Boolean);
+  D.repere=P=>{const h=13,w=D.W-2*D.M,i=C.pacs.indexOf(P),n=C.pacs.length,droite=[n>1&&i>=0?`Installation ${i+1} sur ${n}`:"",isPb(P)?"Plomberie":pacModel(P)].filter(Boolean);
     doc.setFillColor(...FLASH);doc.rect(D.M,D.y,w,h,"F");doc.setFillColor(...DK);doc.rect(D.M,D.y,1.8,h,"F");
-    doc.setFont("helvetica","bold");doc.setFontSize(7.4);doc.setTextColor(...DK);doc.text(P.repere?"REPÈRE":"PAC SANS REPÈRE",D.M+5,D.y+4.3);
+    doc.setFont("helvetica","bold");doc.setFontSize(7.4);doc.setTextColor(...DK);doc.text(P.repere?"REPÈRE":"INSTALLATION SANS REPÈRE",D.M+5,D.y+4.3);
     doc.setFont("helvetica","normal");doc.setFontSize(8.2);doc.setTextColor(...DK);const wd=Math.max(0,...droite.map(t=>doc.getTextWidth(txt(t))));
     droite.forEach((t,k)=>doc.text(txt(t),D.M+w-3,D.y+(droite.length>1?5+k*4.6:7.6),{align:"right"}));
     /* le repère tient sur une ligne : la taille diminue s'il est long */
@@ -1183,12 +1196,12 @@ function newDoc(){
 function valTxt(M,i){let v=M[i.f];if(i.k)return v?VAL[v]:"-";if(v===undefined||v==="")return"-";if(i.n)v=String(v).trim().replace(".",",");return i.u?`${v} ${i.u}`:String(v)}
 function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M={...P.mes,traitProd:trProd(P)};
   D.logoClient=logoClient();
-  D.section("PROCES-VERBAL DE MISE EN SERVICE",`${pacModel(P)} - ${TYPES[P.type]}${P.repere?" - "+P.repere:""}`,E.nom,P.date?"Mise en service du "+fmtDate(P.date):"",
+  D.section(isPb(P)?"PROCES-VERBAL DE MISE EN SERVICE - PLOMBERIE":"PROCES-VERBAL DE MISE EN SERVICE",isPb(P)?`Plomberie${P.repere?" - "+P.repere:""}`:`${pacModel(P)} - ${TYPES[P.type]}${P.repere?" - "+P.repere:""}`,E.nom,P.date?"Mise en service du "+fmtDate(P.date):"",
     [E.nom,E.adresse,E.tel,E.siret?"SIRET "+E.siret:""].filter(Boolean).join(" - "));
   D.repere(P);
   D.h2("Client et installation");
   D.kv([["Client",C.clientNom],["Téléphone",C.clientTel],["Adresse",C.clientAdr],["Mail",C.clientMail],["Installation",C.siteAdr||C.clientAdr],["Chantier",C.nom],["Technicien",T?T.nom:""],["Date",fmtDate(P.date)]].filter(([k,v])=>v));
-  D.h2("Équipement");
+  if(!isPb(P)){D.h2("Équipement");
   if(P.type==="aax")syncUI(P);const UI=P.type==="aax"?P.uis:[];
   const rows=[["Marque / gamme",pacModel(P),"Puissance",P.puis?P.puis+" kW":""],
     ["Unité extérieure",P.modUE||"-","N° de série UE",P.serUE||"-"],
@@ -1199,7 +1212,7 @@ function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M={...P.mes,traitP
   const cellsEq=rows.flatMap(r=>[[r[0],r[1]],[r[2],r[3]]]).filter(([k,v])=>v&&v!=="-");const rowsEq=[];for(let i=0;i<cellsEq.length;i+=2)rowsEq.push([...cellsEq[i],...(cellsEq[i+1]||["",""])]);
   D.table([{t:"",w:32},{t:"",w:59},{t:"",w:32},{t:"",w:59}],rowsEq.map(r=>({cells:r,bold:[1,0,1,0],colors:[GR,null,GR,null]})),{noHead:1,fs:8.4});
   /* multi-split : une ligne par unité intérieure */
-  if(UI.some(u=>!uiVide(u))){D.h2("Unités intérieures");D.table([{t:"N°",w:12},{t:"Référence",w:58},{t:"N° de série",w:56},{t:"Emplacement",w:56}],UI.map((u,j)=>({cells:[String(j+1),u.mod||"-",u.ser||"-",u.loc||"-"]})),{fs:8.4})}
+  if(UI.some(u=>!uiVide(u))){D.h2("Unités intérieures");D.table([{t:"N°",w:12},{t:"Référence",w:58},{t:"N° de série",w:56},{t:"Emplacement",w:56}],UI.map((u,j)=>({cells:[String(j+1),u.mod||"-",u.ser||"-",u.loc||"-"]})),{fs:8.4})}}
   for(const s of SECTIONS){const its=secItems(s,P.type);if(!its.length)continue;
     const filled=its.filter(i=>M[i.f]!==undefined&&M[i.f]!==null&&String(M[i.f]).trim()!=="");if(!filled.length)continue;
     D.h2(s.t);
@@ -1333,7 +1346,7 @@ function drawCerfa(D,P){const doc=D.doc,K=P.cerfa,E=CFG.ent,T=tech(P.tech),Dt=de
     D.sigImg(img,xx+3,D.y+16,sw-6,14)});
   D.y+=33}
 
-function buildDossier(pacs){const D=newDoc();for(const P of pacs||C.pacs){drawPV(D,P);if(P.cerfaOn)drawCerfa(D,P)}return D.finish()}
+function buildDossier(pacs){const D=newDoc();for(const P of pacs||C.pacs){drawPV(D,P);if(P.cerfaOn&&!isPb(P))drawCerfa(D,P)}return D.finish()}
 
 /* ---------------- Exemple ---------------- */
 function samplePlate(title,lines){const w=900,h=560,c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");
