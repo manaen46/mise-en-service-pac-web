@@ -546,13 +546,15 @@ function tabEquip(P){syncUI(P);setTimeout(()=>majGammes(P),0);
   <h2 class="sec">Intervenant</h2>
   <div class="box"><div class="grid2">${selF(P,"tech","Technicien",techOpts)}</div>
    ${!CFG.techs.length?`<span class="hint">Ajoute tes techniciens dans <button class="btn sm" type="button" data-act="cfg">Réglages</button></span>`:""}</div>
-  <div class="actions"><button class="btn wide" type="button" data-act="dupPac" data-id="${P.id}">Dupliquer cette installation</button></div>`;
+  <div class="actions"><button class="btn wide" type="button" data-act="dupPac" data-id="${P.id}">Dupliquer cette installation</button></div>
+  ${delBox(P)}`;
   if(isPb(P))return`<div class="box"><div class="grid2">
    ${fld(P,"repere","Repère","text",{full:1,ph:"Ex. : Logement 12, Maison Dupont, Lot 4"})}
    <div class="f full"><span class="label">Type d'installation</span>${radios(P,"type",Object.entries(TYPES))}</div>
    ${fld(P,"date","Date de mise en service","date")}${selF(P,"tech","Technicien",techOpts)}</div>
    <span class="hint">Plomberie seule : pas de PAC, pas de fluide, pas de Cerfa. Tout se remplit dans l'onglet Plomberie (réseaux, ballon d'eau chaude, points d'eau, équipements posés).</span></div>
-  <div class="actions"><button class="btn wide" type="button" data-act="dupPac" data-id="${P.id}">Dupliquer cette installation</button></div>`;
+  <div class="actions"><button class="btn wide" type="button" data-act="dupPac" data-id="${P.id}">Dupliquer cette installation</button></div>
+  ${delBox(P)}`;
   return`<div class="box"><div class="grid2">
    ${fld(P,"repere","Repère","text",{full:1,ph:"Ex. : PAC salon, Maison Dupont, Lot 4"})}
    <div class="f full"><span class="label">Type d'installation</span>${radios(P,"type",Object.entries(TYPES))}</div>
@@ -572,8 +574,10 @@ function tabEquip(P){syncUI(P);setTimeout(()=>majGammes(P),0);
   <div class="box"><div class="grid2">${selF(P,"tech","Technicien",techOpts)}${selF(P,"det","Détecteur de fuites",[["","— Choisir —"],...CFG.dets.map(d=>[d.id,[d.marque,d.modele,d.serie?"n° "+d.serie:""].filter(Boolean).join(" ")||"Détecteur"])])}</div>
    ${!CFG.techs.length||!CFG.dets.length?`<span class="hint">Ajoute tes techniciens et détecteurs dans <button class="btn sm" type="button" data-act="cfg">Réglages</button></span>`:""}</div>
   <div class="actions"><button class="btn wide" type="button" data-act="dupPac" data-id="${P.id}">Dupliquer cette installation</button></div>
-  ${confirmDel===P.id?`<div class="confirm"><span>Supprimer ${esc(pacName(P))} et tout ce qui a été saisi ?</span><button class="btn danger sm" type="button" data-act="delPacYes">Supprimer</button><button class="btn sm" type="button" data-act="cancelDel">Annuler</button></div>`
-   :`<button class="btn danger" type="button" data-act="delPac">Supprimer cette PAC</button>`}`}
+  ${delBox(P)}`}
+/* suppression d'une installation (PAC, chaudière ou plomberie seule), avec confirmation */
+const delBox=P=>confirmDel===P.id?`<div class="confirm"><span>Supprimer ${esc(pacName(P))} et tout ce qui a été saisi (contrôles, photos, signatures) ?</span><button class="btn danger sm" type="button" data-act="delPacYes">Supprimer</button><button class="btn sm" type="button" data-act="cancelDel">Annuler</button></div>`
+   :`<button class="btn danger" type="button" data-act="delPac">Supprimer cette installation</button>`;
 function ckRow(M,i){const v=M[i.f]||"";return`<div class="ck"><div class="m">${esc(i.l)}</div><div class="seg">${[["ok","OK"],["nc","NC"],["so","—"]].map(([k,l])=>`<button type="button" class="${v===k?"on":""}" data-v="${k}" data-act="ck" data-id="${M.id}" data-f="${i.f}" aria-label="${VAL[k]}">${l}</button>`).join("")}</div></div>`}
 function tabMes(P){const M=P.mes;
   const secs=SECTIONS.map(s=>{const its=secItems(s,P.type);if(!its.length)return"";
