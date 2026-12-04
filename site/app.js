@@ -1,6 +1,6 @@
 "use strict";
 /* =====================================================================
-   Mise en Service PAC — saisie des mises en service de pompes à chaleur
+   Mise en Service CVC — saisie des mises en service (pompes à chaleur, plomberie, ballons)
    (Atlantic, Daikin, Mitsubishi Electric et autres marques), PV de mise
    en service et fiche d'intervention Cerfa 15497*04 en PDF.
    Tout est stocké sur le téléphone, rien ne part sur un serveur.
@@ -298,10 +298,10 @@ function photoRow(o,f){const ph=o[f]||[];return`<div class="photos">${ph.map(p=>
 
 /* ---------------- Accueil ---------------- */
 function renderHome(){
-  $("top").innerHTML=`<div class="brand">Mise en service <span>PAC</span></div><span style="flex:1"></span><button class="btn sm" type="button" data-act="cfg">Réglages</button>`;
+  $("top").innerHTML=`<div class="brand">Mise en service <span>CVC</span></div><span style="flex:1"></span><button class="btn sm" type="button" data-act="cfg">Réglages</button>`;
   const cards=INDEX.map(s=>`<button class="card" type="button" data-act="openChantier" data-id="${s.id}">
     <div class="m"><b>${esc(s.nom||s.client||"Chantier sans nom")}${s.exemple?" (exemple)":""}</b><span>${esc([s.nom&&s.client?s.client:"",s.adresse].filter(Boolean).join(" · ")||"Client et adresse à renseigner")}</span>
-    <div class="chips" style="margin-top:6px"><span class="chip">${s.nb} PAC</span>${s.nb?`<span class="chip ${s.ok===s.nb?"ok":"warn"}">${s.ok}/${s.nb} terminée${s.ok>1?"s":""}</span>`:""}</div></div></button>`).join("");
+    <div class="chips" style="margin-top:6px"><span class="chip">${s.nb} installation${s.nb>1?"s":""}</span>${s.nb?`<span class="chip ${s.ok===s.nb?"ok":"warn"}">${s.ok}/${s.nb} terminée${s.ok>1?"s":""}</span>`:""}</div></div></button>`).join("");
   const warn=!CFG.ent.nom||!CFG.ent.attCap?`<div class="note warn"><b>À faire une fois :</b> renseigne ton entreprise (n° d'attestation de capacité), tes techniciens et ton détecteur de fuites dans <button class="btn sm" type="button" data-act="cfg" style="margin-left:4px">Réglages</button>. Ils seront repris sur tous les Cerfa.</div>`:"";
   const L=logo(),tete=L?`<div class="logohome"><img src="${L.img}" alt="Logo ${esc(CFG.ent.nom||"de l'entreprise")}"></div>`:"";
   $("app").innerHTML=tete+installBox()+warn+`<div class="actions"><button class="btn primary wide" type="button" data-act="newChantier">+ Nouveau chantier</button></div>`
@@ -1023,7 +1023,7 @@ $("inJson").onchange=async()=>{const f=$("inJson").files[0];$("inJson").value=""
   try{const d=JSON.parse(await f.text());if(!d||!Array.isArray(d.pacs))throw 0;
     d.exemple=false;if(typeof d.id!=="string"||!ID_OK.test(d.id)||INDEX.some(x=>x.id===d.id))d.id=uid();
     reparer(d);await persist(d);openChantier(d.id);toast("Sauvegarde importée.")}
-  catch(e){toast("Ce fichier n'est pas une sauvegarde de Mise en Service PAC.")}};
+  catch(e){toast("Ce fichier n'est pas une sauvegarde de Mise en Service CVC.")}};
 
 /* ---------------- Fichiers (enregistrer / partager / mail) ---------------- */
 function slug(s){return sansAccent(s).replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-|-$/g,"").toLowerCase()}
@@ -1407,7 +1407,7 @@ async function acces(){if(NATIVE||location.protocol!=="https:"||!(window.crypto&
   if(moi&&(liste.includes(moi)||(pub===null&&/^[0-9a-f]{64}$/.test(moi))))return;
   const retire=!!moi;
   return new Promise(ok=>{const d=document.createElement("div");d.className="verrou";
-    d.innerHTML=`<form class="box"><div class="brand">Mise en Service <span>PAC</span></div><label class="f"><span class="label">Code d'accès</span>
+    d.innerHTML=`<form class="box"><div class="brand">Mise en Service <span>CVC</span></div><label class="f"><span class="label">Code d'accès</span>
       <input type="password" inputmode="numeric" autocomplete="current-password" id="codeAcces" required></label><span class="hint" id="codeMsg">${retire?"Ton code n'est plus valable. Demande un nouveau code à Manaen : tes chantiers sont toujours sur ce téléphone.":"Demande ton code à Manaen."}</span>
       <button class="btn primary" type="submit">Ouvrir</button>
       <div class="demande"><span class="label">Pas encore de code ?</span>
@@ -1415,8 +1415,8 @@ async function acces(){if(NATIVE||location.protocol!=="https:"||!(window.crypto&
       <button class="btn" type="button" id="codeDemande">Demander un code par mail</button></div></form>`;
     document.body.appendChild(d);const f=d.querySelector("form"),i=d.querySelector("input"),m=d.querySelector("#codeMsg");setTimeout(()=>i.focus(),50);let essais=0;
     d.querySelector("#codeDemande").onclick=()=>{const n=d.querySelector("#codeNom"),nom=n.value.trim();if(!nom){m.textContent="Écris d'abord ton nom.";m.style.color="var(--bad)";n.focus();return}
-      const corps=`Bonjour,\n\nJe suis ${nom}. Je voudrais un code d'accès pour l'appli Mise en Service PAC.\n\nMerci.`;
-      location.href="mailto:"+MAIL_CODES+"?subject="+encodeURIComponent("Demande de code - Mise en Service PAC - "+nom)+"&body="+encodeURIComponent(corps);
+      const corps=`Bonjour,\n\nJe suis ${nom}. Je voudrais un code d'accès pour l'appli Mise en Service CVC.\n\nMerci.`;
+      location.href="mailto:"+MAIL_CODES+"?subject="+encodeURIComponent("Demande de code - Mise en Service CVC - "+nom)+"&body="+encodeURIComponent(corps);
       m.textContent="Envoie le mail qui s'ouvre. Tu recevras ton code en réponse.";m.style.color=""};
     f.onsubmit=async e=>{e.preventDefault();const h=await empreinte(i.value.trim());let L=liste;
       if(!CODES_WEB.includes(h)&&!(pub||[]).includes(h)){const p2=await codesPublies();if(p2)L=[...CODES_WEB,...p2]; /* code tout juste créé */
@@ -1430,8 +1430,8 @@ const estManaen=()=>!!NATIVE||reglage("mes-acces")===CODES_WEB[0];
 const fichierCode=c=>"codes/"+c.h.slice(0,12)+".txt";
 const lienAjout=c=>DEPOT_WEB+"/new/main?filename="+encodeURIComponent(fichierCode(c))+"&value="+encodeURIComponent(c.h+"\n");
 const lienFichier=c=>DEPOT_WEB+"/blob/main/"+fichierCode(c);
-function mailCode(c){const corps=`Bonjour,\n\nVoici ton code d'accès à l'appli Mise en Service PAC : ${c.code}\n\nAdresse de l'appli : ${SITE_WEB}\nSur iPhone : ouvre l'adresse dans Safari, touche Partager puis « Sur l'écran d'accueil ».\nSur Android : ouvre l'adresse dans Chrome, puis menu ⋮ et « Installer l'application ».\n\nLe code est personnel, merci de ne pas le transmettre.`;
-  return"mailto:"+(c.mail?encodeURIComponent(c.mail):"")+"?subject="+encodeURIComponent("Ton code - Mise en Service PAC")+"&body="+encodeURIComponent(corps)}
+function mailCode(c){const corps=`Bonjour,\n\nVoici ton code d'accès à l'appli Mise en Service CVC : ${c.code}\n\nAdresse de l'appli : ${SITE_WEB}\nSur iPhone : ouvre l'adresse dans Safari, touche Partager puis « Sur l'écran d'accueil ».\nSur Android : ouvre l'adresse dans Chrome, puis menu ⋮ et « Installer l'application ».\n\nLe code est personnel, merci de ne pas le transmettre.`;
+  return"mailto:"+(c.mail?encodeURIComponent(c.mail):"")+"?subject="+encodeURIComponent("Ton code - Mise en Service CVC")+"&body="+encodeURIComponent(corps)}
 function codesBox(){if(!estManaen())return"";const L=CFG.codes||[],ext=NATIVE?"":` target="_blank" rel="noopener"`;
   return`<h2 class="sec">Codes d'accès (version en ligne) <span class="n">${L.filter(c=>!c.retire).length||""}</span></h2>
   <div class="box"><span class="hint">Pour donner l'appli en ligne à quelqu'un : crée son code, active-le sur GitHub (une page déjà remplie s'ouvre, touche « Commit changes »), puis envoie-le-lui. Il marche 2 minutes après l'activation.</span>
