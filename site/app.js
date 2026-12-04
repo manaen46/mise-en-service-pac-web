@@ -271,7 +271,8 @@ function byId(id){for(const o of all())if(o.id===id)return o;return null}
 const pacOf=o=>C&&C.pacs.find(p=>p===o||p.mes===o||p.cerfa===o||p.sig===o||p.photos===o||(p.mes.rads||[]).includes(o)||(p.mes.eaux||[]).includes(o)||(p.mes.equips||[]).includes(o)||(p.uis||[]).includes(o));
 const tech=id=>CFG.techs.find(t=>t.id===id);
 const det=id=>CFG.dets.find(d=>d.id===id);
-const pacName=(p,i)=>p.repere||`${isPb(p)?"Installation":"PAC"} ${i!=null?i+1:C.pacs.indexOf(p)+1}`;
+/* nom par défaut (sans repère) selon le type : PAC, Chaudière ou Installation (plomberie seule) */
+const pacName=(p,i)=>p.repere||`${isPb(p)?"Installation":isCh(p.type)?"Chaudière":"PAC"} ${i!=null?i+1:C.pacs.indexOf(p)+1}`;
 /* Gammes proposées selon la marque et le type de PAC. Liste indicative (sites des fabricants, novembre 2026) : la case reste libre. */
 const GAMMES={
  "Atlantic":{eau:["Alféa Excellia","Alféa Excellia Duo","Alféa Extensa","Alféa Extensa Duo","Alféa Hybrid Duo","Loria Duo"],air:["Takao","Zenkeo"]},
@@ -284,7 +285,12 @@ const GAMMES={
 function gammesDe(marque,type){const m=sansAccent(marque).toLowerCase().trim();if(!m)return[];
   const k=Object.keys(GAMMES).find(k=>{const a=k.toLowerCase().split(" ")[0];return m.includes(a)||(m.length>=3&&a.startsWith(m))});if(!k)return[];
   const g=GAMMES[k];return isEau(type)?[...g.eau,...g.air]:[...g.air,...g.eau]}
-function majGammes(P){const d=$("dlGammes");if(!d||!P)return;const L=gammesDe(P.marque,P.type);d.innerHTML=L.map(g=>`<option>${esc(g)}</option>`).join("");
+/* gammes de chaudières courantes, par marque */
+const GAMMES_CH={"atlantic":["Naema 2 Micro","Naema 2 Duo","Naia 2 Micro","Naia 2 Duo"],"saunier duval":["Thema Condens","ThemaPlus Condens","Isotwin Condens","Semia Condens"],
+ "frisquet":["Prestige Condensation","Hydroconfort Évolution"],"de dietrich":["Naneo","Modulens","Innovens"],"viessmann":["Vitodens 050-W","Vitodens 100-W","Vitodens 200-W"],
+ "vaillant":["ecoTEC plus","ecoTEC pure","ecoTEC exclusive"],"elm leblanc":["Mégalis Condens","Egalis Condens"],"chaffoteaux":["Mira C Green","Talia Green","Pigma Ultra"],
+ "bosch":["Condens 2300i","Condens 5300i"],"remeha":["Tzerra Ace","Calenta Ace"],"chappée":["Klista Green","Luna Duo-tec"],"geminox":["THRi","FCX"]};
+function majGammes(P){const d=$("dlGammes");if(!d||!P)return;const L=isCh(P.type)?GAMMES_CH[String(P.marque||"").trim().toLowerCase()]||["Naema 2 Micro","Thema Condens","Vitodens 100-W"]:gammesDe(P.marque,P.type);d.innerHTML=L.map(g=>`<option>${esc(g)}</option>`).join("");
   const i=document.querySelector(`#app input[data-id="${P.id}"][data-f="gamme"]`);if(i)i.placeholder=L.length?"Ex. : "+L[0]:"Gamme"}
 /* ---------- Unités intérieures d'un multi-split : une fiche par unité (référence, n° de série, emplacement) ---------- */
 function syncUI(P){if(!P)return;
@@ -532,7 +538,7 @@ function tabEquip(P){syncUI(P);setTimeout(()=>majGammes(P),0);
   if(isCh(P.type))return`<div class="box"><div class="grid2">
    ${fld(P,"repere","Repère","text",{full:1,ph:"Ex. : Logement 12, Maison Dupont, Lot 4"})}
    <div class="f full"><span class="label">Type d'installation</span>${radios(P,"type",Object.entries(TYPES))}</div>
-   ${fld(P,"marque","Marque","text",{list:"dlMarquesCh"})}${fld(P,"gamme","Gamme / modèle","text",{ph:"Ex. : Naema 2 Micro 25"})}
+   ${fld(P,"marque","Marque","text",{list:"dlMarquesCh"})}${fld(P,"gamme","Gamme / modèle","text",{list:"dlGammes",ph:"Ex. : "+((GAMMES_CH[String(P.marque||"").trim().toLowerCase()]||["Naema 2 Micro 25"])[0])})}
    ${fld(P,"puis","Puissance nominale","num",{u:"kW"})}${fld(P,"date","Date de mise en service","date")}
    <div class="f full"><span class="label">Technologie</span>${radios(P,"chTech",[["cond","Condensation"],["bt","Basse température"],["std","Standard"]])}</div></div></div>
   <h2 class="sec">Chaudière</h2>
