@@ -510,7 +510,10 @@ function ballonBox(P){const M=P.mes,t=M.balType||"",k=balItems(M),d=k.filter(i=>
   return`<details class="sec" open><summary>Ballon d'eau chaude${t?`<span class="n">${d}/${k.length}</span>`:""}</summary><div class="box">
    <span class="label">Type de ballon</span>
    <div class="seg balseg">${[["","Aucun"],["elec","Électrique"],["thermo","Thermodynamique"]].map(([v,l])=>`<button type="button" class="${t===v?"on":""}" data-act="balType" data-v="${v}">${l}</button>`).join("")}</div>
-   ${t?`<div class="nrow">${fld(M,"balMarque","Marque et modèle","text",{ph:t==="thermo"?"Ex. : Atlantic Explorer V4 200 L":"Ex. : Atlantic Chauffeo 200 L"})}${fld(M,"balCap","Capacité","num",{u:"L"})}</div>
+   ${t?`${scanBar(P,"BAL")}
+    <div class="nrow">${fld(M,"balMarque","Marque et modèle","text",{ph:t==="thermo"?"Ex. : Atlantic Explorer V4 200 L":"Ex. : Atlantic Chauffeo 200 L"})}${fld(M,"balCap","Capacité","num",{u:"L"})}</div>
+    <div class="nrow">${fld(M,"balSerie","N° de série","text",{upper:1})}${t==="thermo"?fld(M,"balFluide","Fluide","text",{ph:"Ex. : R134a, R290",upper:1}):"<span></span>"}</div>
+    ${t==="thermo"?`<div class="nrow">${fld(M,"balCharge","Charge de fluide","num",{u:"kg"})}<span></span></div>`:""}
     <div class="nrow">${fld(M,"balAlim","Alimentation","text",{ph:"Ex. : mono 230 V",list:"dlAlim"})}${fld(M,"balSection","Section du câble","num",{u:"mm²"})}</div>
     <div class="nrow">${fld(M,"balInt","Intensité","num",{u:"A"})}${fld(M,"balProt","Calibre de la protection","num",{u:"A"})}</div>
     <div class="nrow">${fld(M,"balPuis",t==="thermo"?"Puissance de l'appoint électrique":"Puissance de la résistance","num",{u:"W"})}${fld(M,"balCons","Consigne eau chaude","num",{u:"°C"})}</div>
@@ -597,13 +600,14 @@ function renderSheet(){
      <div class="actions"><button class="btn wide" type="button" data-act="padClear">Effacer</button><button class="btn primary wide" type="button" data-act="padOk">Valider la signature</button></div>`}
   if(SH.kind==="plaque"){const P=C&&C.pacs.find(p=>p.id===SH.id);if(!P)return closeSheet();ok=false;const o=SH.vals;
     const T=plCible(P,SH.side,SH.ui);
-    title=SH.side==="UE"?"Plaque de l'unité extérieure":T.n?"Plaque : unité intérieure "+T.n:"Plaque : "+uiLbl(P).toLowerCase();
-    const ph=(P.photos["plaq"+SH.side]||[]).find(p=>p.id===SH.ph);
+    title=SH.side==="BAL"?"Plaque du ballon d'eau chaude":SH.side==="UE"?"Plaque de l'unité extérieure":T.n?"Plaque : unité intérieure "+T.n:"Plaque : "+uiLbl(P).toLowerCase();
+    const ph=(P.photos[PLAQ_F[SH.side]]||[]).find(p=>p.id===SH.ph),flA=SH.side==="BAL"?P.mes.balFluide:P.fluide;
     const cur=pf=>{const v=String(T.o[T.f(pf)]??"").trim();return v?`<span class="hint">Dans la case actuellement : ${esc(v)}</span>`:""};
-    const rows=PL_FIELDS[SH.side].map(([k,pf,l])=>k==="fluide"?`<div>${selF(o,k,l,[["","— Non lu —"],...Object.keys(FLUIDES).filter(f=>f!=="Autre").map(f=>[f,f])])}${o[k]&&o[k]!==P.fluide?cur(pf):""}</div>`
-      :`<div>${fld(o,k,l,k==="charge"?"num":"text",{upper:k==="ref"||k==="serie",u:k==="charge"?"kg":"",ph:"Non lu"})}${String(T.o[T.f(pf)]??"").trim()!==String(o[k]??"").trim()?cur(pf):""}</div>`).join("");
+    const rows=PL_FIELDS[SH.side].map(([k,pf,l])=>k==="fluide"?`<div>${selF(o,k,l,[["","— Non lu —"],...Object.keys(FLUIDES).filter(f=>f!=="Autre").map(f=>[f,f])])}${o[k]&&o[k]!==flA?cur(pf):""}</div>`
+      :k==="alim"?`<div>${fld(o,k,l,"text",{ph:"Non lu",list:"dlAlim"})}${String(T.o[T.f(pf)]??"").trim()!==String(o[k]??"").trim()?cur(pf):""}</div>`
+      :`<div>${fld(o,k,l,PL_U[k]?"num":"text",{upper:k==="ref"||k==="serie",u:PL_U[k]||"",ph:"Non lu"})}${String(T.o[T.f(pf)]??"").trim()!==String(o[k]??"").trim()?cur(pf):""}</div>`).join("");
     const lus=[...SH.codes.map(c=>[c,1]),...SH.texte.map(t=>[t,0])];
-    body=`${ph?`<img class="plph" src="${ph.img}" alt="Photo de la plaque" data-act="view" data-id="${P.photos.id}" data-f="plaq${SH.side}" data-p="${ph.id}">`:""}
+    body=`${ph?`<img class="plph" src="${ph.img}" alt="Photo de la plaque" data-act="view" data-id="${P.photos.id}" data-f="${PLAQ_F[SH.side]}" data-p="${ph.id}">`:""}
      <div class="note">${SH.n?`<b>${SH.n} case${SH.n>1?"s":""} trouvée${SH.n>1?"s":""}.</b> Vérifie avec la plaque, corrige si besoin, puis valide.`:`<b>Rien de reconnu automatiquement.</b> Touche une case puis le bon texte lu plus bas pour le copier dedans.`}</div>
      <div class="box plf">${rows}</div>
      <div class="actions"><button class="btn wide" type="button" data-act="closeSheet">Annuler</button><button class="btn primary wide" type="button" data-act="plApply">Remplir les cases</button></div>
@@ -671,10 +675,16 @@ $("inCam").onchange=()=>onPhotos($("inCam"));$("inGal").onchange=()=>onPhotos($(
 /* Lecteur de texte : celui du téléphone dans l'appli Android ; dans la version web (iPhone, navigateur), celui de la page
    (lecteur-web.js), mis en service au démarrage si ses fichiers sont là. */
 let OCR=!!(NATIVE&&NATIVE.ocr&&window.Plaque),LECT_WEB=false,lectPret=false;
-const PLAQ={plaqUE:"UE",plaqUI:"UI"};
+const PLAQ={plaqUE:"UE",plaqUI:"UI",ballon:"BAL"};
+/* photos lues pour chaque plaque : unité extérieure, intérieure, ballon d'eau chaude */
+const PLAQ_F={UE:"plaqUE",UI:"plaqUI",BAL:"ballon"};
 /* [valeur lue, case de la PAC, libellé] */
 const PL_FIELDS={UE:[["marque","marque","Marque"],["gamme","gamme","Gamme"],["ref","modUE","Référence"],["serie","serUE","N° de série"],["fluide","fluide","Fluide"],["charge","chargeUsine","Charge d'usine"]],
-  UI:[["ref","modUI","Référence"],["serie","serUI","N° de série"]]};
+  UI:[["ref","modUI","Référence"],["serie","serUI","N° de série"]],
+  BAL:[["modele","balMarque","Marque et modèle"],["serie","balSerie","N° de série"],["capacite","balCap","Capacité"],["puissance","balPuis","Puissance"],
+   ["alim","balAlim","Alimentation"],["intensite","balInt","Intensité"],["fluide","balFluide","Fluide"],["charge","balCharge","Charge de fluide"]]};
+/* unités des cases numériques lues sur une plaque */
+const PL_U={charge:"kg",capacite:"L",puissance:"W",intensite:"A"};
 const ocrWait={};let reading=false;
 window.__onOcr=(id,res)=>{const f=ocrWait[id];if(f){delete ocrWait[id];f(res)}};
 /* note(résultat) : nombre de cases que le texte lu permet de remplir ; clair : texte clair sur fond sombre (écran). Ne servent qu'au lecteur web. */
@@ -686,17 +696,22 @@ function ocrRead(img,note,clair){if(LECT_WEB)return ocrWeb(img,note,clair);retur
   try{NATIVE.ocr(id,String(img).split(",")[1])}catch(e){clearTimeout(t);delete ocrWait[id];res(null)}})}
 /* Cases visées par la lecture d'une plaque : la PAC, ou une unité intérieure d'un multi-split (celle demandée, sinon la première sans n° de série) */
 const UI_MAP={modUI:"mod",serUI:"ser"};
-function plCible(P,side,uiId){if(side==="UI"&&P.type==="aax"){syncUI(P);const U=P.uis,u=U.find(u=>u.id===uiId)||U.find(u=>!String(u.ser||"").trim())||U[0];return{o:u,f:pf=>UI_MAP[pf]||pf,ui:u.id,n:U.indexOf(u)+1}}return{o:P,f:pf=>pf,ui:"",n:0}}
-function scanBar(P,side,ui){if(!OCR)return"";const f="plaq"+side,n=(P.photos[f]||[]).length;
+function plCible(P,side,uiId){if(side==="BAL")return{o:P.mes,f:pf=>pf,ui:"",n:0};if(side==="UI"&&P.type==="aax"){syncUI(P);const U=P.uis,u=U.find(u=>u.id===uiId)||U.find(u=>!String(u.ser||"").trim())||U[0];return{o:u,f:pf=>UI_MAP[pf]||pf,ui:u.id,n:U.indexOf(u)+1}}return{o:P,f:pf=>pf,ui:"",n:0}}
+function scanBar(P,side,ui){if(!OCR)return"";const f=PLAQ_F[side],n=(P.photos[f]||[]).length;
   if(ui)return`<div class="scan"><div class="actions"><button class="btn sm primary" type="button" data-act="cam" data-scan="1" data-ui="${ui}" data-id="${P.photos.id}" data-f="${f}">Photographier la plaque</button><button class="btn sm" type="button" data-act="gal" data-scan="1" data-ui="${ui}" data-id="${P.photos.id}" data-f="${f}">Galerie</button></div></div>`;
   return`<div class="scan"><span class="label">Remplir depuis la plaque signalétique</span>
    <div class="actions"><button class="btn sm primary" type="button" data-act="cam" data-scan="1" data-id="${P.photos.id}" data-f="${f}">Photographier la plaque</button><button class="btn sm" type="button" data-act="gal" data-scan="1" data-id="${P.photos.id}" data-f="${f}">Galerie</button>${n?`<button class="btn sm" type="button" data-act="reread" data-side="${side}">Relire la photo</button>`:""}</div>
-   <span class="hint">${side==="UE"?"Référence, n° de série, fluide et charge":"Référence et n° de série"} sont lus sur la photo (sans réseau). Elle est rangée avec les photos de la PAC.</span></div>`}
+   <span class="hint">${side==="BAL"?"Marque, modèle, n° de série, capacité, puissance, alimentation, intensité (calculée si elle n'est pas écrite), fluide et charge":side==="UE"?"Référence, n° de série, fluide et charge":"Référence et n° de série"} sont lus sur la photo (sans réseau). Elle est rangée avec les photos ${side==="BAL"?"du ballon":"de la PAC"}.</span></div>`}
 /* imgs : une à trois photos de la même plaque ; demande = lecture voulue (on prévient même si rien n'est lu) */
 async function lirePlaque(P,side,imgs,phId,demande,uiId){if(!OCR)return;if(reading){if(demande)toast("Lecture en cours…");return}reading=true;toast("Lecture de la plaque…");
   try{const rs=[];let rep=0;for(const im of imgs){const r=await ocrRead(im,notePlaque,false);if(r){rep++;rs.push(Plaque.lire(r))}}
     if(!C||!C.pacs.includes(P)||V.v!=="pac"||V.id!==P.id||SH)return;
-    const R=Plaque.fusion(rs),F=PL_FIELDS[side],n=F.filter(([k])=>R[k]).length;
+    const R=Plaque.fusion(rs),F=PL_FIELDS[side];
+    /* ballon : marque et modèle ensemble ; capacité, puissance, alimentation, intensité ; intensité calculée si elle n'est pas écrite (I = P / U) */
+    if(side==="BAL"){Object.assign(R,Plaque.ballon(R.texte));R.modele=[R.marque,R.ref||R.gammeBal].filter(Boolean).join(" ");
+      if(P.mes.balType!=="thermo"){R.fluide="";R.charge=""}
+      if(!R.intensite&&R.puissance&&R.alim){const p=num(R.puissance),i=R.alim.startsWith("Tri")?p/(400*Math.sqrt(3)):p/230;if(i>0)R.intensite=String(Math.round(i*10)/10).replace(".",",")}}
+    const n=F.filter(([k])=>R[k]).length;
     if(!rep){if(demande)toast("La lecture n'a pas fonctionné sur ce téléphone. Remplis les cases à la main.");return}
     if(!R.texte.length&&!R.codes.length){toast("Rien de lisible sur la photo : reprends-la de plus près, bien en face, sans reflet.");return}
     /* photo ajoutée depuis l'onglet Photos : on n'ouvre la vérification que s'il y a du nouveau à mettre dans les cases */
@@ -710,12 +725,14 @@ document.addEventListener("focusin",e=>{const t=e.target;if(!SH||(SH.kind!=="pla
 /* Texte touché → case choisie (sinon la première case encore vide) */
 function plPick(text){const o=SH.vals,F=PL_FIELDS[SH.side];const k=SH.focus||(F.find(([k])=>!o[k])||F[0])[0];const l=(F.find(f=>f[0]===k)||[])[2]||"";let v=String(text||"").trim();
   if(k==="fluide"){v=Plaque.lire({lines:[v]}).fluide;if(!v){toast("Pas de fluide reconnu dans ce texte.");return}}
+  else if(k==="capacite"||k==="puissance"||k==="intensite"){const m=/(\d+(?:[.,]\d+)?)\s?(kw)?/i.exec(v);if(!m){toast("Pas de nombre dans ce texte.");return}let q=parseFloat(m[1].replace(",","."));if(k==="puissance"&&m[2])q*=1000;v=String(Math.round(q*10)/10).replace(".",",")}
+  else if(k==="alim"){v=/400|380|tri|3\s?~/i.test(v)?"Tri 400 V":/230|220|240|mono/i.test(v)?"Mono 230 V":v}
   else if(k==="charge"){const m=/(\d+(?:[.,]\d+)?)\s?(kg|g)?\b/i.exec(v);if(!m){toast("Pas de nombre dans ce texte.");return}let q=parseFloat(m[1].replace(",","."));if((m[2]||"").toLowerCase()==="g")q/=1000;v=String(Math.round(q*1000)/1000).replace(".",",")}
   else{v=Plaque.sansLibelle(v)||v;if(k==="ref"||k==="serie")v=v.toUpperCase()}
   o[k]=v;SH.focus=k;const y=$("sheet").scrollTop;renderSheet();$("sheet").scrollTop=y;toast(`Copié dans « ${l} ».`)}
 function plApply(){const P=C&&C.pacs.find(p=>p.id===SH.id);if(!P)return closeSheet();const o=SH.vals,done=[],T=plCible(P,SH.side,SH.ui);
   for(const [k,pf,l] of PL_FIELDS[SH.side]){let v=String(o[k]??"").trim();if(!v)continue;if(k==="ref"||k==="serie")v=v.toUpperCase();
-    if(k==="fluide"){if(!FLUIDES[v])continue;if(P.fluide!==v){P.fluide=v;P.prg=FLUIDES[v].prg;done.push(l)}continue}
+    if(k==="fluide"&&SH.side!=="BAL"){if(!FLUIDES[v])continue;if(P.fluide!==v){P.fluide=v;P.prg=FLUIDES[v].prg;done.push(l)}continue}
     if(String(T.o[T.f(pf)]??"")!==v){T.o[T.f(pf)]=v;done.push(l)}}
   save();closeSheet();toast(done.length?`Cases remplies${T.n?` (unité intérieure ${T.n})`:""} : `+done.join(", ").toLowerCase()+".":"Les cases étaient déjà à jour.")}
 
@@ -940,7 +957,7 @@ const ACT={
   vMove(){phTransfer(true)},
   vCopy(){phTransfer(false)},
   /* lectures de photos : plaque signalétique, écran de la PAC, thermomètre d'un radiateur */
-  reread(t){const P=curPac();if(!P)return;const L=(P.photos["plaq"+t.dataset.side]||[]).slice(-3);if(!L.length)return;lirePlaque(P,t.dataset.side,L.map(p=>p.img),L[L.length-1].id,true)},
+  reread(t){const P=curPac();if(!P)return;const L=(P.photos[PLAQ_F[t.dataset.side]]||[]).slice(-3);if(!L.length)return;lirePlaque(P,t.dataset.side,L.map(p=>p.img),L[L.length-1].id,true)},
   vRead(t){const x=vPrendre();if(x)lirePlaque(x.P,t.dataset.side,[x.p.img],x.p.id,true)},
   plPick(t){const lus=[...SH.codes,...SH.texte];plPick(lus[+t.dataset.i])},
   plApply(){plApply()},
@@ -1186,7 +1203,7 @@ function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M={...P.mes,traitP
     D.table([{t:"Emplacement",w:128},{t:"Température",w:54}],rads.map(r=>({cells:[r.lieu||"-",String(r.t||"").trim()?String(r.t).trim()+" °C":"-"]})),{fs:8.4});
     const rph=(M.rads||[]).filter(r=>(r.ph||[]).length);
     if(rph.length){D.h2("Photos des radiateurs");M.rads.forEach((r,j)=>{if(!(r.ph||[]).length)return;D.need(52);D.para(radName(r,j),8.6,"bold",GR);D.photos(r.ph,57,45)})}}
-  if(M.balType){const bi=balItems(M),car=[["Marque et modèle",M.balMarque],["Capacité",M.balCap,"L"],["Alimentation",M.balAlim],["Section du câble",M.balSection,"mm²"],["Intensité",M.balInt,"A"],["Calibre de la protection",M.balProt,"A"],[M.balType==="thermo"?"Puissance de l'appoint":"Puissance de la résistance",M.balPuis,"W"],["Consigne eau chaude",M.balCons,"°C"]].filter(r=>String(r[1]??"").trim());
+  if(M.balType){const bi=balItems(M),car=[["Marque et modèle",M.balMarque],["N° de série",M.balSerie],["Capacité",M.balCap,"L"],...(M.balType==="thermo"?[["Fluide",M.balFluide],["Charge de fluide",M.balCharge,"kg"]]:[]),["Alimentation",M.balAlim],["Section du câble",M.balSection,"mm²"],["Intensité",M.balInt,"A"],["Calibre de la protection",M.balProt,"A"],[M.balType==="thermo"?"Puissance de l'appoint":"Puissance de la résistance",M.balPuis,"W"],["Consigne eau chaude",M.balCons,"°C"]].filter(r=>String(r[1]??"").trim());
     D.h2(`Ballon d'eau chaude ${BAL_TYPES[M.balType].toLowerCase()}`);
     if(car.length)D.table([{t:"Caractéristique",w:128},{t:"Valeur",w:54}],car.map(([l,v,u])=>({cells:[l,String(v).trim().replace(".",",")+(u?" "+u:"")]})),{fs:8.4});
     const fait=bi.filter(i=>M[i.f]);if(fait.length)D.table([{t:"Contrôle",w:128},{t:"Résultat",w:54}],fait.map(i=>({cells:[i.l,valTxt(M,i)],colors:[null,M[i.f]==="ok"?OKC:M[i.f]==="nc"?BADC:null]})),{fs:8.4})}

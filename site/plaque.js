@@ -12,7 +12,8 @@ const MARQUES=[["Atlantic",/\batlantic\b/],["Thermor",/\bthermor\b/],["De Dietri
   ["Viessmann",/\bviessmann\b/],["Vaillant",/\bvaillant\b/],["Bosch",/\bbosch\b/],["Daikin",/\bdaikin\b/],["Mitsubishi Electric",/\bmitsubishi\b/],["Panasonic",/\bpanasonic\b/],
   ["Hitachi",/\bhitachi\b/],["Toshiba",/\btoshiba\b/],["Samsung",/\bsamsung\b/],["LG",/\blg\s+electronics\b|^lg$/],["Fujitsu",/\bfujitsu\b/],["Airwell",/\bairwell\b/],
   ["Gree",/\bgree\b/],["Midea",/\bmidea\b/],["Haier",/\bhaier\b/],["Carrier",/\bcarrier\b/],["Hisense",/\bhisense\b/],["Aldes",/\baldes\b/],["Stiebel Eltron",/\bstiebel\b/],
-  ["Frisquet",/\bfrisquet\b/],["Heiwa",/\bheiwa\b/],["Airton",/\bairton\b/]];
+  ["Frisquet",/\bfrisquet\b/],["Heiwa",/\bheiwa\b/],["Airton",/\bairton\b/],
+  ["Ariston",/\bariston\b/],["Chaffoteaux",/\bchaffoteaux\b/],["Sauter",/\bsauter\b/],["Equation",/\bequation\b/],["Lapesa",/\blapesa\b/]];
 /* Gammes connues, de la plus longue à la plus courte */
 const GAMMES=["Alféa Excellia Duo","Alféa Extensa Duo","Alféa Hybrid Duo","Alféa Excellia","Alféa Extensa","Loria Duo","Loria","Takao","Zenkeo","Naéma","Dojo"];
 const FLUIDES=["R1234yf","R1234ze","R410A","R407C","R454B","R452B","R513A","R134a","R290","R744","R32"];
@@ -107,6 +108,27 @@ function fusion(list){const o={marque:"",gamme:"",ref:"",serie:"",fluide:"",char
     for(const t of r.texte||[])if(!o.texte.includes(t))o.texte.push(t);for(const c of r.codes||[])if(!o.codes.includes(c))o.codes.push(c)}
   return o}
 
-const api={lire,fusion,sansLibelle};
+/* Plaque d'un ballon d'eau chaude (électrique ou thermodynamique) : capacité (L), puissance de la résistance ou de
+   l'appoint (W), alimentation (mono 230 V / tri 400 V) et intensité (A) si elle est écrite. Entrée : les lignes lues. */
+function ballon(lignes){const T=(lignes||[]).map(t=>String(t||"")),bas=T.map(t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase());
+  const pick=(rx,ok,pref)=>{let best=null;T.forEach((t,i)=>{const r=new RegExp(rx.source,"gi");let m;
+      while((m=r.exec(t))){const v=ok(m);if(v==null)continue;const sc=pref&&pref.test(bas[i])?2:1;if(!best||sc>best.sc)best={sc,v}}});return best?best.v:""};
+  const nb=s=>parseFloat(String(s).replace(",","."));
+  /* capacité : 30 à 1000 litres, jamais un débit (l/h, l/min) */
+  const cap=pick(/(\d{2,4})\s?(?:l|litres?|liters?|ltr)(?![a-z\/])/,m=>{const v=nb(m[1]);return v>=30&&v<=1000?String(v):null},/capacit|volume|contenance|nominal/);
+  /* puissance : 300 à 6000 W (ou 0,3 à 6 kW), de préférence à côté de « résistance, appoint, puissance » */
+  const pui=pick(/(\d+(?:[.,]\d+)?)\s?(kw|w)(?![a-z])/,m=>{let v=nb(m[1]);if(m[2].toLowerCase()==="kw")v*=1000;v=Math.round(v);return v>=300&&v<=6000?String(v):null},/resistance|appoint|electri|heating|element|puissance|power/);
+  /* alimentation */
+  const tout=bas.join(" ");let alim="";
+  if(/\b(?:400|380)\s?v|3\s?(?:\/\s?)?n?\s?(?:\/\s?pe\s?)?~|\btri/.test(tout))alim="Tri 400 V";else if(/\b(?:230|220|240)\s?v/.test(tout))alim="Mono 230 V";
+  /* intensité : 1 à 40 A, seulement si elle est écrite */
+  const int=pick(/(\d+(?:[.,]\d+)?)\s?a(?![a-z0-9])/,m=>{const v=nb(m[1]);return v>=1&&v<=40?String(v).replace(".",","):null},/intensit|courant|current|\bi\s?max|\bin\b|ampere/);
+  /* modèle : la ligne qui porte une gamme de ballon connue (souvent écrite sans « Modèle : ») */
+  let modele="";for(const t of T){if(RX_GAMME_BAL.test(t)){modele=sansLibelle(t).replace(/\s+/g," ").trim();break}}
+  return{capacite:cap,puissance:pui,alim,intensite:int,gammeBal:modele}}
+/* Gammes de ballons courantes (électriques et thermodynamiques) */
+const RX_GAMME_BAL=/\b(?:chauffeo|zeneo|vizengo|lineo|explorer|odyssee|odyss\u00e9e|calypso|aquacosy|steatite|duralis|aeromax|a\u00e9romax|malicio|steatis|thermor\s+concept|velis|nuos|lydos|kaliko|cor-?email|guelma|egeo|sagéo|sageo|aquanext|ventilys|lumeo|ondea)\b/i;
+
+const api={lire,fusion,sansLibelle,ballon};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.Plaque=api;
 })(typeof window!=="undefined"?window:globalThis);
