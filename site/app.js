@@ -126,6 +126,35 @@ const SECTIONS=[
 const PLOMB={id:"plomb",t:"Réseaux",items:[
  {f:"pressRes",k:1,l:"Mise sous pression des réseaux"},
  {f:"pvcEvac",k:1,l:"Contrôle des PVC d'évacuation"}]};
+/* Ballon d'eau chaude : aucun, électrique ou thermodynamique (P.mes.balType), caractéristiques, alimentation
+   électrique (section du câble, intensité, protection) et contrôles propres à chaque type. */
+const BAL_TYPES={elec:"Électrique",thermo:"Thermodynamique"};
+const BAL_CK={
+ elec:[{f:"balGS",k:1,l:"Groupe de sécurité posé et raccordé à l'évacuation (siphon, entonnoir)"},
+  {f:"balDiel",k:1,l:"Raccords diélectriques sur l'eau chaude et l'eau froide"},
+  {f:"balPress",k:1,l:"Pression d'alimentation correcte (réducteur posé si plus de 4 bar)"},
+  {f:"balEau",k:1,l:"Ballon rempli et purgé avant la mise sous tension"},
+  {f:"balEtanch",k:1,l:"Étanchéité des raccords contrôlée"},
+  {f:"balTerre",k:1,l:"Mise à la terre raccordée"},
+  {f:"balProtOk",k:1,l:"Protection adaptée à la section du câble et à l'intensité"},
+  {f:"balChauffe",k:1,l:"Chauffe constatée (résistance, thermostat)"},
+  {f:"balHC",k:1,l:"Fonctionnement en heures creuses (contacteur jour/nuit) si prévu"}],
+ thermo:[{f:"balGS",k:1,l:"Groupe de sécurité posé et raccordé à l'évacuation (siphon, entonnoir)"},
+  {f:"balDiel",k:1,l:"Raccords diélectriques sur l'eau chaude et l'eau froide"},
+  {f:"balPress",k:1,l:"Pression d'alimentation correcte (réducteur posé si plus de 4 bar)"},
+  {f:"balEau",k:1,l:"Ballon rempli et purgé avant la mise sous tension"},
+  {f:"balEtanch",k:1,l:"Étanchéité des raccords contrôlée"},
+  {f:"balCond",k:1,l:"Évacuation des condensats raccordée, avec pente"},
+  {f:"balAir",k:1,l:"Prise et rejet d'air conformes (gaines raccordées, ou volume du local suffisant sur air ambiant)"},
+  {f:"balTerre",k:1,l:"Mise à la terre raccordée"},
+  {f:"balProtOk",k:1,l:"Protection adaptée à la section du câble et à l'intensité"},
+  {f:"balPac",k:1,l:"Pompe à chaleur du ballon en marche (compresseur, ventilateur)"},
+  {f:"balAppoint",k:1,l:"Appoint électrique contrôlé"},
+  {f:"balMode",k:1,l:"Mode de fonctionnement et programmation réglés (heures creuses…)"},
+  {f:"balLeg",k:1,l:"Cycle anti-légionelle programmé"},
+  {f:"balBruit",k:1,l:"Pas de bruit ni de vibration anormaux"}]};
+const balItems=M=>BAL_CK[M.balType]||[];
+const plombOk=P=>PLOMB.items.every(i=>P.mes[i.f])&&balItems(P.mes).every(i=>P.mes[i.f]);
 const REL_KEYS=new Set(SECTIONS.find(s=>s.id==="rel").items.map(i=>i.f));
 const secItems=(s,t)=>(!s.only||s.only(t))?s.items.filter(i=>!i.only||i.only(t)):[];
 const VAL={ok:"OK",nc:"Non conforme",so:"Sans objet"};
@@ -322,11 +351,11 @@ let DOS=null;
 function dos(){if(!DOS||DOS.c!==C.id)DOS={c:C.id,off:new Set(),sep:false};for(const id of [...DOS.off])if(!C.pacs.some(p=>p.id===id))DOS.off.delete(id);return DOS}
 const dosSel=()=>{const d=dos();return C.pacs.filter(p=>!d.off.has(p.id))};
 function dosBox(){const d=dos(),n=C.pacs.length,k=dosSel().length,sep=d.sep&&k>1;
-  const resume=!k?"Coche au moins une PAC.":`${k===n?(n>1?`Les ${n} PAC`:"La PAC"):`${k} PAC sur ${n}`} · ${sep?`${k} PDF séparés (un par PAC)`:"un seul PDF"}`;
-  return`<div class="export" id="dosBox"><span class="label">Dossier du chantier</span><span class="hint">PV de mise en service et Cerfa${n>1?" des PAC cochées":""}.</span>
+  const resume=!k?"Coche au moins une installation.":`${k===n?(n>1?`Les ${n} installations`:"L'installation"):`${k} installation${k>1?"s":""} sur ${n}`} · ${sep?`${k} PDF séparés (un par installation)`:"un seul PDF"}`;
+  return`<div class="export" id="dosBox"><span class="label">Dossier du chantier</span><span class="hint">PV de mise en service et Cerfa${n>1?" des installations cochées":""}.</span>
    ${n>1?`<div class="dospacs">${C.pacs.map((p,i)=>`<label class="check" style="font-weight:500"><input type="checkbox" data-act="dosPac" data-id="${p.id}" ${d.off.has(p.id)?"":"checked"} style="accent-color:var(--accent)"> <span>${i+1}. ${esc(pacName(p,i))} <small style="color:var(--muted);font-weight:400">· ${esc(pacModel(p))}</small></span></label>`).join("")}</div>
     <div class="actions"><button class="btn sm" type="button" data-act="dosTous">${k===n?"Tout décocher":"Tout cocher"}</button></div>
-    <div class="radios"><button type="button" class="${d.sep?"":"on"}" data-act="dosSep" data-v="">Un seul PDF</button><button type="button" class="${d.sep?"on":""}" data-act="dosSep" data-v="1">Un PDF par PAC</button></div>`:""}
+    <div class="radios"><button type="button" class="${d.sep?"":"on"}" data-act="dosSep" data-v="">Un seul PDF</button><button type="button" class="${d.sep?"on":""}" data-act="dosSep" data-v="1">Un PDF par installation</button></div>`:""}
    <span class="hint"><b>${esc(resume)}</b>${sep?` Par mail, ils sont tous joints au même message. « Enregistrer » te demande un dossier et les y range d'un coup.`:""}</span>
    <div class="actions"><button class="btn primary wide" type="button" data-act="exp" data-k="dossier" data-m="mail" ${k?"":"disabled"}>Envoyer par mail</button><button class="btn wide" type="button" data-act="exp" data-k="dossier" data-m="save" ${k?"":"disabled"}>Enregistrer ${sep?"les PDF":"le PDF"}</button><button class="btn wide" type="button" data-act="exp" data-k="dossier" data-m="share" ${k?"":"disabled"}>Partager…</button></div></div>`}
 function dosMaj(){const b=$("dosBox");if(!b)return;const w=document.createElement("div");w.innerHTML=dosBox();b.replaceWith(w.firstElementChild)}
@@ -375,12 +404,12 @@ function renderChantier(){
    <span class="label" style="margin-top:10px">Logo du client</span>
    ${logoBox(logoClient(),"Logo du client","client")}
    <span class="hint">Facultatif. Il s'affiche en tête des PV de ce chantier, à côté du logo de ton entreprise, et dans le cadre « Détenteur » du Cerfa.</span></details>
-  <h2 class="sec">Pompes à chaleur <span class="n">${C.pacs.length?`${nOk}/${C.pacs.length} terminée${nOk>1?"s":""}`:""}</span></h2>
+  <h2 class="sec">Installations <span class="n">${C.pacs.length?`${nOk}/${C.pacs.length} terminée${nOk>1?"s":""}`:""}</span></h2>
   <div class="list">${C.pacs.map((p,i)=>{const s=status(p);return`<button class="card" type="button" data-act="openPac" data-id="${p.id}">
     <div class="num" style="${s.ok?"background:var(--ok);color:#fff":""}">${i+1}</div>
     <div class="m"><b><mark class="repere">${esc(pacName(p,i))}</mark></b><span>${esc(pacModel(p))} · ${esc(TYPES[p.type])}${p.serUE?" · N° "+esc(p.serUE):""}</span>
-     <div class="chips" style="margin-top:6px">${s.ok?`<span class="chip ok">Terminée</span>`:s.miss.slice(0,3).map(m=>`<span class="chip warn">${esc(m)}</span>`).join("")}</div></div></button>`}).join("")||`<div class="empty"><b>Aucune PAC</b><span class="hint">Ajoute la première pompe à chaleur de ce chantier.</span></div>`}</div>
-  <div class="actions"><button class="btn primary wide" type="button" data-act="newPac">+ Ajouter une PAC</button>${C.pacs.length?`<button class="btn wide" type="button" data-act="dupPac" data-id="${C.pacs[C.pacs.length-1].id}">+ PAC identique à la dernière</button>`:""}</div>
+     <div class="chips" style="margin-top:6px">${s.ok?`<span class="chip ok">Terminée</span>`:s.miss.slice(0,3).map(m=>`<span class="chip warn">${esc(m)}</span>`).join("")}</div></div></button>`}).join("")||`<div class="empty"><b>Aucune installation</b><span class="hint">Ajoute la première installation de ce chantier (appartement, maison…).</span></div>`}</div>
+  <div class="actions"><button class="btn primary wide" type="button" data-act="newPac">+ Ajouter une installation</button>${C.pacs.length?`<button class="btn wide" type="button" data-act="dupPac" data-id="${C.pacs[C.pacs.length-1].id}">+ Installation identique à la dernière</button>`:""}</div>
   ${C.pacs.length?dosBox():""}
   <div class="box">${fld(C,"notes","Notes du chantier","textarea",{ph:"Accès, codes, contacts sur place…"})}</div>
   <div class="box"><span class="label">Sauvegarde</span><span class="hint">Un fichier avec tout le chantier (photos et signatures comprises), à garder sur ton drive ou à réimporter.</span>
@@ -395,7 +424,7 @@ function renderPac(){
   const i=C.pacs.indexOf(P),s=status(P);
   setTop(true,pacName(P,i),`${pacModel(P)} · ${C.clientNom||C.nom||"Chantier"}`);
   const sigOk=sigT(P)&&P.sig.client;
-  const tabs=[["equip","Équipement",!!P.serUE],["mes","Contrôles",s.done===s.todo],["plomb","Plomberie",PLOMB.items.every(i=>P.mes[i.f])],["cerfa","Cerfa",!P.cerfaOn||!isCerfaIncomplete(P)],["sign","Photos & signatures",!!sigOk],["docs","Documents",null]];
+  const tabs=[["equip","Équipement",!!P.serUE],["mes","Contrôles",s.done===s.todo],["plomb","Plomberie",plombOk(P)],["cerfa","Cerfa",!P.cerfaOn||!isCerfaIncomplete(P)],["sign","Photos & signatures",!!sigOk],["docs","Documents",null]];
   const body={equip:tabEquip,mes:tabMes,plomb:tabPlomb,cerfa:tabCerfa,sign:tabSign,docs:tabDocs}[PT](P);
   $("app").innerHTML=`<div class="ptab"><div class="tabs">${tabs.map(([k,l,ok])=>`<button type="button" class="${PT===k?"on":""}" data-act="ptab" data-k="${k}">${ok===null?"":`<span class="dot ${ok?"ok":""}"></span>`}${l}</button>`).join("")}</div></div>${body}`;
   const t=document.querySelector(".ptab .tabs button.on");if(t)t.scrollIntoView({inline:"center",block:"nearest"})}
@@ -425,7 +454,7 @@ function tabEquip(P){syncUI(P);setTimeout(()=>majGammes(P),0);
   <h2 class="sec">Intervenant</h2>
   <div class="box"><div class="grid2">${selF(P,"tech","Technicien",techOpts)}${selF(P,"det","Détecteur de fuites",[["","— Choisir —"],...CFG.dets.map(d=>[d.id,[d.marque,d.modele,d.serie?"n° "+d.serie:""].filter(Boolean).join(" ")||"Détecteur"])])}</div>
    ${!CFG.techs.length||!CFG.dets.length?`<span class="hint">Ajoute tes techniciens et détecteurs dans <button class="btn sm" type="button" data-act="cfg">Réglages</button></span>`:""}</div>
-  <div class="actions"><button class="btn wide" type="button" data-act="dupPac" data-id="${P.id}">Dupliquer cette PAC</button></div>
+  <div class="actions"><button class="btn wide" type="button" data-act="dupPac" data-id="${P.id}">Dupliquer cette installation</button></div>
   ${confirmDel===P.id?`<div class="confirm"><span>Supprimer ${esc(pacName(P))} et tout ce qui a été saisi ?</span><button class="btn danger sm" type="button" data-act="delPacYes">Supprimer</button><button class="btn sm" type="button" data-act="cancelDel">Annuler</button></div>`
    :`<button class="btn danger" type="button" data-act="delPac">Supprimer cette PAC</button>`}`}
 function ckRow(M,i){const v=M[i.f]||"";return`<div class="ck"><div class="m">${esc(i.l)}</div><div class="seg">${[["ok","OK"],["nc","NC"],["so","—"]].map(([k,l])=>`<button type="button" class="${v===k?"on":""}" data-v="${k}" data-act="ck" data-id="${M.id}" data-f="${i.f}" aria-label="${VAL[k]}">${l}</button>`).join("")}</div></div>`}
@@ -474,8 +503,21 @@ const radBox=P=>tempBox(P,TR);
 function tabPlomb(P){const M=P.mes,k=PLOMB.items,d=k.filter(i=>M[i.f]).length,nc=k.filter(i=>M[i.f]==="nc");
   return`${nc.length?`<div class="note bad"><b>${nc.length} point${nc.length>1?"s":""} non conforme${nc.length>1?"s":""}</b> : ${esc(nc.map(i=>i.l).join(" ; "))}. Précise-les dans les observations (onglet Contrôles).</div>`:""}
    <details class="sec" open><summary>${PLOMB.t}<span class="n">${d}/${k.length}</span></summary><div class="box"><div>${k.map(i=>ckRow(M,i)).join("")}</div></div></details>
+   ${ballonBox(P)}
    ${tempBox(P,TE)}
    ${equipBox(P)}`}
+function ballonBox(P){const M=P.mes,t=M.balType||"",k=balItems(M),d=k.filter(i=>M[i.f]).length,nc=k.filter(i=>M[i.f]==="nc");
+  return`<details class="sec" open><summary>Ballon d'eau chaude${t?`<span class="n">${d}/${k.length}</span>`:""}</summary><div class="box">
+   <span class="label">Type de ballon</span>
+   <div class="seg balseg">${[["","Aucun"],["elec","Électrique"],["thermo","Thermodynamique"]].map(([v,l])=>`<button type="button" class="${t===v?"on":""}" data-act="balType" data-v="${v}">${l}</button>`).join("")}</div>
+   ${t?`<div class="nrow">${fld(M,"balMarque","Marque et modèle","text",{ph:t==="thermo"?"Ex. : Atlantic Explorer V4 200 L":"Ex. : Atlantic Chauffeo 200 L"})}${fld(M,"balCap","Capacité","num",{u:"L"})}</div>
+    <div class="nrow">${fld(M,"balAlim","Alimentation","text",{ph:"Ex. : mono 230 V",list:"dlAlim"})}${fld(M,"balSection","Section du câble","num",{u:"mm²"})}</div>
+    <div class="nrow">${fld(M,"balInt","Intensité","num",{u:"A"})}${fld(M,"balProt","Calibre de la protection","num",{u:"A"})}</div>
+    <div class="nrow">${fld(M,"balPuis",t==="thermo"?"Puissance de l'appoint électrique":"Puissance de la résistance","num",{u:"W"})}${fld(M,"balCons","Consigne eau chaude","num",{u:"°C"})}</div>
+    ${nc.length?`<div class="note bad"><b>${nc.length} point${nc.length>1?"s":""} non conforme${nc.length>1?"s":""}</b> : ${esc(nc.map(i=>i.l).join(" ; "))}.</div>`:""}
+    <span class="label">Contrôles</span><div>${k.map(i=>ckRow(M,i)).join("")}</div>
+    <span class="label">Photos du ballon (plaque, raccordements, tableau électrique…)</span>${photoRow(P.photos,"ballon")}`:`<span class="hint">Choisis le type de ballon pour avoir ses caractéristiques et ses contrôles.</span>`}
+   </div></details>`}
 function tabCerfa(P){const K=P.cerfa,E=CFG.ent,D=det(P.det),t=tranche(P);
   if(!P.cerfaOn)return`<div class="note">Pas de fiche d'intervention pour cette PAC${P.type==="aem"?" (monobloc scellée d'usine, aucune manipulation de fluide)":""}.</div><button class="btn primary" type="button" data-act="cerfaOn">Établir une fiche d'intervention</button>`;
   const miss=[];if(!E.nom)miss.push("raison sociale de l'entreprise");if(!E.attCap)miss.push("n° d'attestation de capacité");if(!D)miss.push("détecteur de fuites");if(!C.clientNom)miss.push("nom du détenteur (client)");if(!charge(P))miss.push("charge de fluide");
@@ -509,6 +551,7 @@ function tabCerfa(P){const K=P.cerfa,E=CFG.ent,D=det(P.det),t=tranche(P);
 const uiLbl=P=>isEau(P.type)?"Module hydraulique":P.type==="aax"?"Unités intérieures":"Unité intérieure";
 function photoGroups(P){return[["Unité extérieure",[["plaqUE","Plaque signalétique"],["instUE","Installation"]]],[uiLbl(P),[["plaqUI","Plaque signalétique"],["instUI","Installation"]]],["Écran de la PAC",[["ecran","Relevés affichés (régulation)"]]],
   ...(isEau(P.type)||(P.photos.traitEau||[]).length?[["Circuit hydraulique",[["traitEau","Traitement de l'eau"]]]]:[]),
+  ...(P.mes.balType||(P.photos.ballon||[]).length?[[`Ballon d'eau chaude${P.mes.balType?" "+BAL_TYPES[P.mes.balType].toLowerCase():""}`,[["ballon","Ballon et raccordements"]]]]:[]),
   ...((P.photos.radiat||[]).length?[["Radiateurs (photos non classées)",[["radiat","Températures des radiateurs"]]]]:[]),["Autres photos",[["plaques","Plaques"],["instal","Installation"]]]]}
 function autoNum(P){return(P.date||today()).replace(/-/g,"")+"-"+String(C.pacs.indexOf(P)+1).padStart(2,"0")}
 function tabSign(P){const S=P.sig,T=tech(P.tech);
@@ -853,7 +896,7 @@ const ACT={
     t.parentNode.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===o[t.dataset.f]));
     const sec=t.closest("details");const n=sec&&sec.querySelector("summary .n");if(n){const all=sec.querySelectorAll(".ck .seg");n.textContent=`${[...all].filter(g=>g.querySelector(".on")).length}/${all.length}`}
     /* onglet Plomberie : deux lignes seulement, on redessine pour le bandeau « non conforme » et la pastille de l'onglet */
-    if(V.v==="pac"&&PT==="plomb"&&PLOMB.items.some(i=>i.f===t.dataset.f))redessiner()},
+    if(V.v==="pac"&&PT==="plomb"&&(PLOMB.items.some(i=>i.f===t.dataset.f)||/^bal/.test(t.dataset.f)))redessiner()},
   allOk(t){const P=curPac();const s=SECTIONS.find(x=>x.id===t.dataset.s);for(const i of secItems(s,P.type))if(i.k&&!P.mes[i.f])P.mes[i.f]="ok";save();redessiner()},
   /* unités intérieures d'un multi-split */
   addUi(t){const P=curPac();if(!P)return;syncUI(P);const d=P.uis[P.uis.length-1];P.uis.push({id:uid(),mod:t.dataset.same&&d?d.mod:"",ser:"",loc:""});P.nbUI=String(P.uis.length);save();redessiner()},
@@ -863,6 +906,8 @@ const ACT={
   addRad(){addPt(TR)},delRad(t){delPt(TR,t)},
   /* essais d'eau chaude */
   addEau(){addPt(TE)},delEau(t){delPt(TE,t)},
+  /* ballon d'eau chaude : type */
+  balType(t){const P=curPac();if(!P)return;P.mes.balType=t.dataset.v;save();redessiner()},
   /* équipements posés */
   addEq(){addPt(TQ)},delEq(t){delPt(TQ,t)},
   radLuOui(){const P=curPac(),r=P&&radLu&&ptsT(P).find(r=>r.id===radLu.id);if(r){r.t=radLu.v;save()}radLu=null;redessiner()},
@@ -993,7 +1038,7 @@ async function offrir(files,mode,mail){const n=files.length,envoi=mode==="mail"&
   else if(mode==="save")NATIVE.save(f.name,mime,data);else NATIVE.share(f.name,mime,data)}
 async function exportDoc(kind,mode){if(busy)return;if(!window.jspdf){toast("Le module PDF n'a pas pu se charger.");return}busy=true;toast("Création du PDF…");
   try{await flush();const P=curPac();let blob,name,subject,what,files=null;
-    const S=kind==="dossier"?dosSel():[];if(kind==="dossier"&&!S.length){toast("Coche au moins une PAC.");return}
+    const S=kind==="dossier"?dosSel():[];if(kind==="dossier"&&!S.length){toast("Coche au moins une installation.");return}
     const sig=[tech((P||S[0]||C.pacs[0]||{}).tech)?.nom,CFG.ent.nom,CFG.ent.tel].filter(Boolean).join("\n");
     if(kind==="dossier"){const n=S.length,tout=n===C.pacs.length,un=n===1?S[0]:null,docs=S.some(p=>p.cerfaOn)?"procès-verbaux et fiches d'intervention":"procès-verbaux";
       subject=un?`Mise en service — ${pacModel(un)}${un.repere?" ("+un.repere+")":""}${C.nom?" — "+C.nom:""}`:`Mise en service de vos pompes à chaleur${C.nom?" — "+C.nom:""}`;
@@ -1141,6 +1186,10 @@ function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M={...P.mes,traitP
     D.table([{t:"Emplacement",w:128},{t:"Température",w:54}],rads.map(r=>({cells:[r.lieu||"-",String(r.t||"").trim()?String(r.t).trim()+" °C":"-"]})),{fs:8.4});
     const rph=(M.rads||[]).filter(r=>(r.ph||[]).length);
     if(rph.length){D.h2("Photos des radiateurs");M.rads.forEach((r,j)=>{if(!(r.ph||[]).length)return;D.need(52);D.para(radName(r,j),8.6,"bold",GR);D.photos(r.ph,57,45)})}}
+  if(M.balType){const bi=balItems(M),car=[["Marque et modèle",M.balMarque],["Capacité",M.balCap,"L"],["Alimentation",M.balAlim],["Section du câble",M.balSection,"mm²"],["Intensité",M.balInt,"A"],["Calibre de la protection",M.balProt,"A"],[M.balType==="thermo"?"Puissance de l'appoint":"Puissance de la résistance",M.balPuis,"W"],["Consigne eau chaude",M.balCons,"°C"]].filter(r=>String(r[1]??"").trim());
+    D.h2(`Ballon d'eau chaude ${BAL_TYPES[M.balType].toLowerCase()}`);
+    if(car.length)D.table([{t:"Caractéristique",w:128},{t:"Valeur",w:54}],car.map(([l,v,u])=>({cells:[l,String(v).trim().replace(".",",")+(u?" "+u:"")]})),{fs:8.4});
+    const fait=bi.filter(i=>M[i.f]);if(fait.length)D.table([{t:"Contrôle",w:128},{t:"Résultat",w:54}],fait.map(i=>({cells:[i.l,valTxt(M,i)],colors:[null,M[i.f]==="ok"?OKC:M[i.f]==="nc"?BADC:null]})),{fs:8.4})}
   const tdocs=trDocs(P);
   if(tdocs.length){D.h2("Traitement de l'eau - documents du produit");
     D.table([{t:"Document",w:128},{t:"Où le trouver",w:54}],tdocs.map(d=>({cells:[d.nom,estPdf(d)?"pages jointes à la fin":"fichier joint séparé"]})),{fs:8.4})}
