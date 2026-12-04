@@ -27,10 +27,14 @@ const fr=(n,d)=>(Math.round(n*Math.pow(10,d))/Math.pow(10,d)).toLocaleString("fr
 const BACK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 
 /* ---------------- Référentiel ---------------- */
-const TYPES={aes:"Air/eau split",aem:"Air/eau monobloc",aam:"Air/air mono-split",aax:"Air/air multi-split",pb:"Plomberie seule (sans PAC)"};
+const TYPES={aes:"Air/eau split",aem:"Air/eau monobloc",aam:"Air/air mono-split",aax:"Air/air multi-split",chs:"Chaudière chauffage seul",chm:"Chaudière chauffage + eau chaude",pb:"Plomberie seule (sans PAC)"};
+/* chaudière (gaz ou fioul) : chauffage seul, ou mixte chauffage + eau chaude sanitaire. Pas de fluide frigorigène ni de Cerfa. */
+const isCh=t=>t==="chs"||t==="chm";
+/* circuit de chauffage à eau : PAC air/eau ou chaudière (radiateurs, traitement de l'eau) */
+const isHydro=t=>t==="aes"||t==="aem"||isCh(t);
 /* installation sans PAC (logement en plomberie seule, ballon…) : ni équipement PAC, ni contrôles PAC, ni fluide, ni Cerfa */
 const isPb=p=>p&&p.type==="pb";
-const isFrigo=t=>t!=="aem";            // liaisons frigorifiques faites sur place
+const isFrigo=t=>t==="aes"||t==="aam"||t==="aax";            // liaisons frigorifiques faites sur place
 const isEau=t=>t==="aes"||t==="aem";
 const isAir=t=>t==="aam"||t==="aax";
 /* PRG (pouvoir de réchauffement global) utilisés pour la tonne équivalent CO2 ; modifiables dans l'appli */
@@ -122,6 +126,86 @@ const SECTIONS=[
   {f:"notice",k:1,l:"Notices remises au client"},
   {f:"garantie",k:1,l:"Garantie / enregistrement constructeur"},
   {f:"entretien",k:1,l:"Rappel de l'entretien obligatoire (tous les 2 ans)"}]}];
+/* Contrôles d'une chaudière (types chs, chm) : sections propres (ch:1), à la place de celles des PAC.
+   La section « hydro » garde son id pour avoir le produit de traitement de l'eau (nom, photos, documents). */
+const ecsOnly=t=>t==="chm";
+SECTIONS.push(
+ {id:"chInst",ch:1,t:"Installation et électricité",items:[
+  {f:"chPose",k:1,l:"Chaudière fixée, de niveau, dégagements d'entretien respectés"},
+  {f:"chLocal",k:1,l:"Local conforme (volume, ventilation haute et basse si raccordée à une cheminée)"},
+  {f:"chTension",n:1,l:"Tension d'alimentation",u:"V"},
+  {f:"chDisj",x:1,l:"Protection (calibre / courbe)",ph:"Ex. : 2 A courbe C, ou 16 A"},
+  {f:"chSection",x:1,l:"Section du câble",ph:"Ex. : 3G1,5 mm²"},
+  {f:"chTerre",k:1,l:"Mise à la terre et liaison équipotentielle"},
+  {f:"chPolarite",k:1,l:"Polarité phase / neutre respectée"}]},
+ {id:"chGaz",ch:1,t:"Combustible (gaz ou fioul)",items:[
+  {f:"chEnergie",s:["Gaz naturel","Propane","Fioul"],l:"Énergie"},
+  {f:"chGazOk",k:1,l:"Chaudière réglée pour le combustible livré (G20, G25, G31 ou fioul)"},
+  {f:"chRobinet",k:1,l:"Robinet de coupure accessible (gaz) / vanne police (fioul)"},
+  {f:"chEtanchGaz",k:1,l:"Étanchéité de l'alimentation contrôlée (détecteur ou produit moussant)"},
+  {f:"chPstat",n:1,l:"Pression gaz statique",u:"mbar"},
+  {f:"chPdyn",n:1,l:"Pression gaz dynamique (brûleur à pleine puissance)",u:"mbar"},
+  {f:"chFioul",k:1,l:"Fioul : filtre, flexibles et ligne d'alimentation purgés (— si gaz)"}]},
+ {id:"chFumees",ch:1,t:"Évacuation des fumées et condensats",items:[
+  {f:"chConduit",s:["Ventouse horizontale","Ventouse verticale","Conduit / cheminée","Conduit collectif (3CE)"],l:"Raccordement des fumées"},
+  {f:"chConduitOk",k:1,l:"Conduit / ventouse conforme (longueurs, coudes, pente, terminal)"},
+  {f:"chConduitEtanch",k:1,l:"Étanchéité et fixation du conduit de fumées"},
+  {f:"chTirage",k:1,l:"Tirage correct / pas de refoulement (raccordement cheminée)"},
+  {f:"chCond",k:1,l:"Condensats : siphon rempli, évacuation raccordée et en pente"},
+  {f:"chCondNeutr",k:1,l:"Neutraliseur de condensats en place si nécessaire"}]},
+ {id:"hydro",ch:1,t:"Circuit hydraulique",items:[
+  {f:"rincage",k:1,l:"Rinçage / désembouage du réseau"},
+  {f:"filtre",k:1,l:"Filtre / pot à boues (magnétique)"},
+  {f:"traitEau",k:1,l:"Traitement de l'eau du circuit (inhibiteur)"},
+  {f:"traitProd",x:1,bloc:1,l:"Traitement de l'eau : nom du produit",ph:"Ex. : inhibiteur, désembouant…"},
+  {f:"pression",n:1,l:"Pression du circuit à froid",u:"bar"},
+  {f:"purge",k:1,l:"Purge d'air du circuit et des radiateurs"},
+  {f:"vase",n:1,l:"Pré-gonflage du vase d'expansion",u:"bar"},
+  {f:"soupape",k:1,l:"Soupape de sécurité 3 bar raccordée à l'évacuation"},
+  {f:"disconnecteur",k:1,l:"Disconnecteur sur le remplissage"},
+  {f:"circulateur",k:1,l:"Circulateur en fonctionnement, sans bruit"},
+  {f:"equilibrage",k:1,l:"Équilibrage des radiateurs / émetteurs"}]},
+ {id:"chEcs",ch:1,t:"Eau chaude sanitaire",only:ecsOnly,items:[
+  {f:"chEcsGS",k:1,l:"Groupe de sécurité / limiteur de pression sur l'eau froide (ballon intégré ou séparé)"},
+  {f:"chEcsRed",k:1,l:"Réducteur de pression si plus de 4 bar"},
+  {f:"chEcsEtanch",k:1,l:"Étanchéité des raccords eau chaude / eau froide"},
+  {f:"chEcsDebit",n:1,l:"Débit d'eau chaude au puisage",u:"l/min"},
+  {f:"chEcsT",n:1,l:"Température de l'eau chaude au puisage",u:"°C"},
+  {f:"chEcsCons",n:1,l:"Consigne eau chaude",u:"°C"},
+  {f:"chEcsMitig",k:1,l:"Température limitée aux points de puisage (mitigeur, 50 °C salle de bain)"}]},
+ {id:"chCombu",ch:1,t:"Analyse de combustion",items:[
+  {f:"chCO",n:1,l:"CO dans les fumées",u:"ppm"},
+  {f:"chCO2",n:1,l:"CO2",u:"%"},
+  {f:"chO2",n:1,l:"O2",u:"%"},
+  {f:"chTfum",n:1,l:"Température des fumées",u:"°C"},
+  {f:"chTair",n:1,l:"Température de l'air comburant",u:"°C"},
+  {f:"chRend",n:1,l:"Rendement de combustion",u:"%"},
+  {f:"chCOamb",n:1,l:"CO ambiant dans le local",u:"ppm"},
+  {f:"chAnalyseur",x:1,l:"Analyseur utilisé (marque, n°)",ph:"Ex. : Testo 310 n° 12345"},
+  {f:"chCombuOk",k:1,l:"Valeurs conformes aux données du fabricant"}]},
+ {id:"chFonct",ch:1,t:"Fonctionnement et sécurités",items:[
+  {f:"chAllumage",k:1,l:"Allumage et stabilité de la flamme"},
+  {f:"chModul",k:1,l:"Modulation de puissance (mini / maxi) contrôlée"},
+  {f:"chSecuFlamme",k:1,l:"Sécurité de flamme testée (mise en sécurité à la coupure du gaz)"},
+  {f:"chSecuSurch",k:1,l:"Thermostat de sécurité / surchauffe contrôlé"},
+  {f:"chSecuPress",k:1,l:"Sécurité manque d'eau (pressostat) contrôlée"},
+  {f:"tdep",n:1,l:"Température départ eau",u:"°C"},
+  {f:"tret",n:1,l:"Température retour eau",u:"°C"},
+  {f:"pressEau",n:1,l:"Pression du circuit en fonctionnement",u:"bar"},
+  {f:"chCodeErr",k:1,l:"Pas de code défaut à l'écran"}]},
+ {id:"chRegul",ch:1,t:"Régulation et réglages",items:[
+  {f:"loi",x:1,l:"Loi d'eau (pente / décalage)",ph:"Ex. : pente 1,2 / décalage 0"},
+  {f:"tdepMax",n:1,l:"Température départ maximale",u:"°C"},
+  {f:"consigne",n:1,l:"Consigne de confort",u:"°C"},
+  {f:"sonde",k:1,l:"Sonde extérieure / thermostat d'ambiance raccordé"},
+  {f:"chProg",k:1,l:"Programmation horaire réglée"},
+  {f:"connect",k:1,l:"Pilotage connecté configuré (appli…)"}]},
+ {id:"chClient",ch:1,t:"Remise au client",items:[
+  {f:"expli",k:1,l:"Explication du fonctionnement (remise en pression, réarmement)"},
+  {f:"notice",k:1,l:"Notices remises au client"},
+  {f:"garantie",k:1,l:"Garantie / enregistrement constructeur"},
+  {f:"chDetecteur",k:1,l:"Conseil détecteur de CO / détecteur de fumée"},
+  {f:"entretien",k:1,l:"Rappel de l'entretien annuel obligatoire et du ramonage"}]});
 /* Onglet Plomberie : contrôles des réseaux (OK / NC / sans objet) et essais d'eau chaude
    (P.mes.eaux : un point d'eau par ligne, avec emplacement, température de l'eau chaude et pression, chacune avec ses photos)
    et équipements posés (P.mes.equips : lavabo, évier, WC…, avec leurs photos). */
@@ -158,7 +242,7 @@ const BAL_CK={
 const balItems=M=>BAL_CK[M.balType]||[];
 const plombOk=P=>PLOMB.items.every(i=>P.mes[i.f])&&balItems(P.mes).every(i=>P.mes[i.f]);
 const REL_KEYS=new Set(SECTIONS.find(s=>s.id==="rel").items.map(i=>i.f));
-const secItems=(s,t)=>t==="pb"?[]:(!s.only||s.only(t))?s.items.filter(i=>!i.only||i.only(t)):[];
+const secItems=(s,t)=>t==="pb"||!!s.ch!==isCh(t)?[]:(!s.only||s.only(t))?s.items.filter(i=>!i.only||i.only(t)):[];
 const VAL={ok:"OK",nc:"Non conforme",so:"Sans objet"};
 
 /* ---------------- Stockage (IndexedDB) ---------------- */
@@ -210,7 +294,7 @@ function syncUI(P){if(!P)return;
   /* retour à un mono-split : la première unité redevient l'unité intérieure */
   else if(Array.isArray(P.uis)&&P.uis.length&&!isEau(P.type)){const u=P.uis[0];if(!P.modUI)P.modUI=u.mod||"";if(!P.serUI)P.serUI=u.ser||"";if(!P.locUI)P.locUI=u.loc||""}}
 const uiVide=u=>!String(u.mod||"").trim()&&!String(u.ser||"").trim()&&!String(u.loc||"").trim();
-const pacModel=p=>isPb(p)?"Plomberie":[p.marque,p.gamme].filter(Boolean).join(" ")||"Modèle à préciser";
+const pacModel=p=>isPb(p)?"Plomberie":isCh(p.type)?[p.marque,p.gamme].filter(Boolean).join(" ")||"Chaudière":[p.marque,p.gamme].filter(Boolean).join(" ")||"Modèle à préciser";
 function charge(p){return num(p.chargeUsine)+num(p.chargeComp)}
 function teq(p){return charge(p)*num(p.prg)/1000}
 const famOf=p=>(FLUIDES[p.fluide]||FLUIDES.Autre).fam;
@@ -230,7 +314,7 @@ const sigT=p=>p.sig.tech||(sigMienne(p)?CFG.sigTech:null);
 /* Le produit des Réglages n'est mis que sur une installation avec une PAC air/eau renseignée (n° de série ou référence
    de l'unité extérieure), et pas si on l'a retiré sur cette installation (logement sans chauffage, plomberie seule…). */
 const aPac=p=>!!(String(p.serUE||"").trim()||String(p.modUE||"").trim());
-const trAuto=p=>isEau(p.type)&&!p.mes.traitNon&&aPac(p);
+const trAuto=p=>isHydro(p.type)&&!p.mes.traitNon&&aPac(p);
 const trProd=p=>String(p.mes.traitProd||"").trim()||(trAuto(p)?String(CFG.trait.nom||"").trim():"");
 const trPhotos=p=>(p.photos.traitEau||[]).length?p.photos.traitEau:trAuto(p)?CFG.trait.ph||[]:[];
 const phPDF=(p,f)=>f==="traitEau"?trPhotos(p):p.photos[f]||[];
@@ -248,10 +332,10 @@ function docRow(o,f){const L=o[f]||[];
    <button class="btn sm" type="button" data-act="addDoc" data-id="${o.id}" data-f="${f}">+ Joindre un PDF ou un Word</button>`}
 function status(p,c){c=c||C;
   const miss=[];
-  if(!p.serUE&&!isPb(p))miss.push("n° de série UE");
+  if(!p.serUE&&!isPb(p))miss.push(isCh(p.type)?"n° de série":"n° de série UE");
   let todo=0,done=0;for(const s of SECTIONS)for(const i of secItems(s,p.type)){if(!i.k)continue;todo++;if(p.mes[i.f])done++}
   if(done<todo)miss.push(`${todo-done} contrôle${todo-done>1?"s":""}`);
-  if(p.cerfaOn&&!isPb(p)&&isCerfaIncomplete(p,c))miss.push("Cerfa");
+  if(p.cerfaOn&&!isPb(p)&&!isCh(p.type)&&isCerfaIncomplete(p,c))miss.push("Cerfa");
   if(!sigT(p))miss.push("signature technicien");
   if(!p.sig.client)miss.push("signature client");
   return{ok:!miss.length,miss,todo,done}}
@@ -334,7 +418,7 @@ function reparer(c){let n=0;const vus=new Set();
   c.pacs=(Array.isArray(c.pacs)?c.pacs:[]).filter(p=>p&&typeof p==="object");
   for(const p of c.pacs){const b=blankPac(),enLH=!!(p.mes&&typeof p.mes==="object"&&p.mes.debitU!=="lmin");
     for(const k of Object.keys(b))if(p[k]===undefined||p[k]===null)p[k]=b[k];
-    if(!TYPES[p.type])p.type="aes";if(p.type==="pb")p.cerfaOn=false;
+    if(!TYPES[p.type])p.type="aes";if(p.type==="pb"||isCh(p.type))p.cerfaOn=false;
     for(const k of ["mes","photos","sig","cerfa"])p[k]=fiche(p[k],b[k]);
     un(p);un(p.mes);un(p.cerfa);un(p.sig);un(p.photos);
     p.mes.rads=(Array.isArray(p.mes.rads)?p.mes.rads:[]).filter(r=>r&&typeof r==="object");
@@ -431,8 +515,9 @@ function renderPac(){
   const i=C.pacs.indexOf(P),s=status(P);
   setTop(true,pacName(P,i),`${pacModel(P)} · ${C.clientNom||C.nom||"Chantier"}`);
   const sigOk=sigT(P)&&P.sig.client;
-  if(isPb(P)&&(PT==="mes"||PT==="cerfa"))PT="plomb";
-  const tabs=isPb(P)?[["equip","Installation",true],["plomb","Plomberie",plombOk(P)],["sign","Photos & signatures",!!sigOk],["docs","Documents",null]]:[["equip","Équipement",!!P.serUE],["mes","Contrôles",s.done===s.todo],["plomb","Plomberie",plombOk(P)],["cerfa","Cerfa",!P.cerfaOn||!isCerfaIncomplete(P)],["sign","Photos & signatures",!!sigOk],["docs","Documents",null]];
+  if(isPb(P)&&(PT==="mes"||PT==="cerfa"))PT="plomb";if(isCh(P.type)&&PT==="cerfa")PT="mes";
+  const tabs=isPb(P)?[["equip","Installation",true],["plomb","Plomberie",plombOk(P)],["sign","Photos & signatures",!!sigOk],["docs","Documents",null]]
+   :isCh(P.type)?[["equip","Chaudière",!!P.serUE],["mes","Contrôles",s.done===s.todo],["plomb","Plomberie",plombOk(P)],["sign","Photos & signatures",!!sigOk],["docs","Documents",null]]:[["equip","Équipement",!!P.serUE],["mes","Contrôles",s.done===s.todo],["plomb","Plomberie",plombOk(P)],["cerfa","Cerfa",!P.cerfaOn||!isCerfaIncomplete(P)],["sign","Photos & signatures",!!sigOk],["docs","Documents",null]];
   const body={equip:tabEquip,mes:tabMes,plomb:tabPlomb,cerfa:tabCerfa,sign:tabSign,docs:tabDocs}[PT](P);
   $("app").innerHTML=`<div class="ptab"><div class="tabs">${tabs.map(([k,l,ok])=>`<button type="button" class="${PT===k?"on":""}" data-act="ptab" data-k="${k}">${ok===null?"":`<span class="dot ${ok?"ok":""}"></span>`}${l}</button>`).join("")}</div></div>${body}`;
   const t=document.querySelector(".ptab .tabs button.on");if(t)t.scrollIntoView({inline:"center",block:"nearest"})}
@@ -444,6 +529,18 @@ function uisBox(P){const U=P.uis||[];
    +`<div class="actions"><button class="btn primary wide" type="button" data-act="addUi">+ Ajouter une unité intérieure</button>${U.length&&String(U[U.length-1].mod||"").trim()?`<button class="btn wide" type="button" data-act="addUi" data-same="1">+ Identique à la dernière</button>`:""}</div>`}
 function tabEquip(P){syncUI(P);setTimeout(()=>majGammes(P),0);
   const techOpts=[["","— Choisir —"],...CFG.techs.map(t=>[t.id,t.nom||"Sans nom"])];
+  if(isCh(P.type))return`<div class="box"><div class="grid2">
+   ${fld(P,"repere","Repère","text",{full:1,ph:"Ex. : Logement 12, Maison Dupont, Lot 4"})}
+   <div class="f full"><span class="label">Type d'installation</span>${radios(P,"type",Object.entries(TYPES))}</div>
+   ${fld(P,"marque","Marque","text",{list:"dlMarquesCh"})}${fld(P,"gamme","Gamme / modèle","text",{ph:"Ex. : Naema 2 Micro 25"})}
+   ${fld(P,"puis","Puissance nominale","num",{u:"kW"})}${fld(P,"date","Date de mise en service","date")}
+   <div class="f full"><span class="label">Technologie</span>${radios(P,"chTech",[["cond","Condensation"],["bt","Basse température"],["std","Standard"]])}</div></div></div>
+  <h2 class="sec">Chaudière</h2>
+  <div class="box">${scanBar(P,"UE")}<div class="grid2">${fld(P,"modUE","Référence","text",{upper:1})}${fld(P,"serUE","N° de série","text",{upper:1})}${fld(P,"locUE","Emplacement","text",{full:1,ph:"Ex. : cuisine, buanderie, garage"})}</div></div>
+  <h2 class="sec">Intervenant</h2>
+  <div class="box"><div class="grid2">${selF(P,"tech","Technicien",techOpts)}</div>
+   ${!CFG.techs.length?`<span class="hint">Ajoute tes techniciens dans <button class="btn sm" type="button" data-act="cfg">Réglages</button></span>`:""}</div>
+  <div class="actions"><button class="btn wide" type="button" data-act="dupPac" data-id="${P.id}">Dupliquer cette installation</button></div>`;
   if(isPb(P))return`<div class="box"><div class="grid2">
    ${fld(P,"repere","Repère","text",{full:1,ph:"Ex. : Logement 12, Maison Dupont, Lot 4"})}
    <div class="f full"><span class="label">Type d'installation</span>${radios(P,"type",Object.entries(TYPES))}</div>
@@ -489,7 +586,7 @@ function tabMes(P){const M=P.mes;
        :`<span class="hint">Bidon, étiquette du produit, étiquette posée sur le réseau.</span>`}</div>
       <div><span class="label">Documents du produit (PDF ou Word)</span>${docRow(M,"traitDocs")}
       ${!(M.traitDocs||[]).length&&(CFG.trait.docs||[]).length&&trAuto(P)?`<span class="hint">Documents des Réglages, joints automatiquement : ${esc(CFG.trait.docs.map(d=>d.nom).join(", "))}. Joins-en ici pour les remplacer sur cette PAC.</span>`:`<span class="hint">Un PDF est ajouté à la fin du rapport ; un Word part en pièce jointe avec le rapport.</span>`}</div>`:""}
-     ${k.length&&d<k.length?`<button class="btn sm" type="button" data-act="allOk" data-s="${s.id}">Tout le reste OK</button>`:""}</div></details>${s.rel&&isEau(P.type)?radBox(P):""}`}).join("");
+     ${k.length&&d<k.length?`<button class="btn sm" type="button" data-act="allOk" data-s="${s.id}">Tout le reste OK</button>`:""}</div></details>${(s.rel&&isEau(P.type))||s.id==="chFonct"?radBox(P):""}`}).join("");
   const nc=SECTIONS.flatMap(s=>secItems(s,P.type)).filter(i=>i.k&&M[i.f]==="nc");
   return`${nc.length?`<div class="note bad"><b>${nc.length} point${nc.length>1?"s":""} non conforme${nc.length>1?"s":""}</b> : ${esc(nc.map(i=>i.l).join(" ; "))}. Précise-les dans les observations.</div>`:""}
    ${secs}<div class="box">${fld(M,"obs","Observations / réserves","textarea",{ph:"Points non conformes, travaux à prévoir, remarques…"})}</div>`}
@@ -569,7 +666,10 @@ function tabCerfa(P){const K=P.cerfa,E=CFG.ent,D=det(P.det),t=tranche(P);
   <div class="box">${fld(K,"obs","Observations","textarea")}</div>
   <button class="btn" type="button" data-act="cerfaOff">Pas de fiche d'intervention pour cette PAC</button>`}
 const uiLbl=P=>isEau(P.type)?"Module hydraulique":P.type==="aax"?"Unités intérieures":"Unité intérieure";
-function photoGroups(P){if(isPb(P))return[...(P.mes.balType||(P.photos.ballon||[]).length?[[`Ballon d'eau chaude${P.mes.balType?" "+BAL_TYPES[P.mes.balType].toLowerCase():""}`,[["ballon","Ballon et raccordements"]]]]:[]),["Autres photos",[["plaques","Plaques"],["instal","Installation"]]]];return[["Unité extérieure",[["plaqUE","Plaque signalétique"],["instUE","Installation"]]],[uiLbl(P),[["plaqUI","Plaque signalétique"],["instUI","Installation"]]],["Écran de la PAC",[["ecran","Relevés affichés (régulation)"]]],
+function photoGroups(P){if(isCh(P.type))return[["Chaudière",[["plaqUE","Plaque signalétique"],["instUE","Installation"]]],["Fumées et combustion",[["fumees","Conduit / ventouse"],["analyse","Ticket de l'analyse de combustion"]]],["Écran de la chaudière",[["ecran","Affichage (pression, températures)"]]],
+    ["Circuit hydraulique",[["traitEau","Traitement de l'eau"]]],...(P.mes.balType||(P.photos.ballon||[]).length?[[`Ballon d'eau chaude${P.mes.balType?" "+BAL_TYPES[P.mes.balType].toLowerCase():""}`,[["ballon","Ballon et raccordements"]]]]:[]),
+    ...((P.photos.radiat||[]).length?[["Radiateurs (photos non classées)",[["radiat","Températures des radiateurs"]]]]:[]),["Autres photos",[["plaques","Plaques"],["instal","Installation"]]]];
+  if(isPb(P))return[...(P.mes.balType||(P.photos.ballon||[]).length?[[`Ballon d'eau chaude${P.mes.balType?" "+BAL_TYPES[P.mes.balType].toLowerCase():""}`,[["ballon","Ballon et raccordements"]]]]:[]),["Autres photos",[["plaques","Plaques"],["instal","Installation"]]]];return[["Unité extérieure",[["plaqUE","Plaque signalétique"],["instUE","Installation"]]],[uiLbl(P),[["plaqUI","Plaque signalétique"],["instUI","Installation"]]],["Écran de la PAC",[["ecran","Relevés affichés (régulation)"]]],
   ...(isEau(P.type)||(P.photos.traitEau||[]).length?[["Circuit hydraulique",[["traitEau","Traitement de l'eau"]]]]:[]),
   ...(P.mes.balType||(P.photos.ballon||[]).length?[[`Ballon d'eau chaude${P.mes.balType?" "+BAL_TYPES[P.mes.balType].toLowerCase():""}`,[["ballon","Ballon et raccordements"]]]]:[]),
   ...((P.photos.radiat||[]).length?[["Radiateurs (photos non classées)",[["radiat","Températures des radiateurs"]]]]:[]),["Autres photos",[["plaques","Plaques"],["instal","Installation"]]]]}
@@ -577,7 +677,7 @@ function autoNum(P){return(P.date||today()).replace(/-/g,"")+"-"+String(C.pacs.i
 function tabSign(P){const S=P.sig,T=tech(P.tech);
   return`${photoGroups(P).map(([t,fs])=>{const shown=t!=="Autres photos"?fs:fs.filter(([f])=>(P.photos[f]||[]).length);if(!shown.length)return"";
    return`<h2 class="sec">${esc(t)}</h2><div class="box">${shown.map(([f,l])=>`<span class="label">${esc(l)}</span>${photoRow(P.photos,f)}`).join("")}</div>`}).join("")}
-  ${isEau(P.type)&&(P.mes.rads||[]).length?`<h2 class="sec">Radiateurs</h2><div class="box">${P.mes.rads.map((r,j)=>`<span class="label">${esc(radName(r,j))}</span>${photoRow(r,"ph")}`).join("")}</div>`:""}
+  ${isHydro(P.type)&&(P.mes.rads||[]).length?`<h2 class="sec">Radiateurs</h2><div class="box">${P.mes.rads.map((r,j)=>`<span class="label">${esc(radName(r,j))}</span>${photoRow(r,"ph")}`).join("")}</div>`:""}
   ${(P.mes.eaux||[]).length?`<h2 class="sec">Points d'eau</h2><div class="box">${P.mes.eaux.map((r,j)=>`<span class="label">${esc(eauName(r,j))} : température</span>${photoRow(r,"ph")}<span class="label">${esc(eauName(r,j))} : pression</span>${photoRow(r,"php")}`).join("")}</div>`:""}
   ${(P.mes.equips||[]).length?`<h2 class="sec">Équipements posés</h2><div class="box">${P.mes.equips.map((r,j)=>`<span class="label">${esc(eqName(r,j))}</span>${photoRow(r,"ph")}`).join("")}</div>`:""}
   <h2 class="sec">Signatures</h2>
@@ -725,6 +825,7 @@ async function lirePlaque(P,side,imgs,phId,demande,uiId){if(!OCR)return;if(readi
     if(!C||!C.pacs.includes(P)||V.v!=="pac"||V.id!==P.id||SH)return;
     const R=Plaque.fusion(rs),F=PL_FIELDS[side];
     /* ballon : marque et modèle ensemble ; capacité, puissance, alimentation, intensité ; intensité calculée si elle n'est pas écrite (I = P / U) */
+    if(side==="UE"&&isCh(P.type)){R.fluide="";R.charge=""}
     if(side==="BAL"){Object.assign(R,Plaque.ballon(R.texte));R.modele=[R.marque,R.ref||R.gammeBal].filter(Boolean).join(" ");
       if(P.mes.balType!=="thermo"){R.fluide="";R.charge=""}
       if(!R.intensite&&R.puissance&&R.alim){const p=num(R.puissance),i=R.alim.startsWith("Tri")?p/(400*Math.sqrt(3)):p/230;if(i>0)R.intensite=String(Math.round(i*10)/10).replace(".",",")}}
@@ -831,7 +932,7 @@ let VW=null;
 function photoDests(ici){const D=[],ordre=C.pacs.map((P,i)=>i).sort((a,b)=>(C.pacs[b]===ici)-(C.pacs[a]===ici)||a-b);
   for(const i of ordre){const P=C.pacs[i],moi=P===ici,nom=`PAC ${i+1}${P.repere?` - ${P.repere}`:""}`,g=moi?`Cette PAC (${nom})`:`Autre PAC : ${nom}`,pre=moi||!ici?"":`PAC ${i+1} › `;
     photoGroups(P).forEach(([t,fs])=>fs.forEach(([f,l])=>D.push({pi:i,g,nom,moi,key:P.photos.id+"|"+f,l:`${pre}${t} - ${l}`})));
-    if(isEau(P.type))(P.mes.rads||[]).forEach((r,j)=>D.push({pi:i,g,nom,moi,key:r.id+"|ph",l:`${pre}Radiateur - ${radName(r,j)}`}));
+    if(isHydro(P.type))(P.mes.rads||[]).forEach((r,j)=>D.push({pi:i,g,nom,moi,key:r.id+"|ph",l:`${pre}Radiateur - ${radName(r,j)}`}));
     (P.mes.eaux||[]).forEach((r,j)=>{D.push({pi:i,g,nom,moi,key:r.id+"|ph",l:`${pre}Point d'eau - ${eauName(r,j)} : température`});D.push({pi:i,g,nom,moi,key:r.id+"|php",l:`${pre}Point d'eau - ${eauName(r,j)} : pression`})});
     (P.mes.equips||[]).forEach((r,j)=>D.push({pi:i,g,nom,moi,key:r.id+"|ph",l:`${pre}Équipement - ${eqName(r,j)}`}))}
   return D}
@@ -923,7 +1024,7 @@ const ACT={
   delPac(){confirmDel=V.id;render()},
   delPacYes(){C.pacs=C.pacs.filter(p=>p.id!==V.id);save();go({v:"chantier"})},
   /* saisie : choix, cases à cocher, points de contrôle */
-  radio(t){const o=byId(t.dataset.id);if(!o)return;o[t.dataset.f]=t.dataset.v;if(t.dataset.f==="type"&&C.pacs.includes(o)){o.cerfaOn=t.dataset.v!=="aem"&&t.dataset.v!=="pb";if(t.dataset.v==="pb")o.mes.traitNon="1";else if(o.mes.traitNon==="1"&&!aPac(o))o.mes.traitNon="";syncUI(o)}touched(o);redessiner()},
+  radio(t){const o=byId(t.dataset.id);if(!o)return;o[t.dataset.f]=t.dataset.v;if(t.dataset.f==="type"&&C.pacs.includes(o)){o.cerfaOn=t.dataset.v!=="aem"&&t.dataset.v!=="pb"&&!isCh(t.dataset.v);if(t.dataset.v==="pb")o.mes.traitNon="1";else if(o.mes.traitNon==="1"&&!aPac(o))o.mes.traitNon="";syncUI(o)}touched(o);redessiner()},
   chk(t){const o=byId(t.dataset.id);if(!o)return;o[t.dataset.f]=t.checked;touched(o);redessiner()},
   ck(t){const o=byId(t.dataset.id);if(!o)return;o[t.dataset.f]=o[t.dataset.f]===t.dataset.v?"":t.dataset.v;save();
     /* mise à jour sur place (boutons et compteur de la section), sans redessiner la page */
@@ -1097,7 +1198,10 @@ async function exportDoc(kind,mode){if(busy)return;if(!window.jspdf){toast("Le m
     const tousPb=(kind==="dossier"?S:[P]).every(isPb);
     if(tousPb){what=kind==="dossier"&&S.length>1?`les rapports de mise en service de vos ${S.length} installations de plomberie`:`le rapport de mise en service de votre installation de plomberie`;
       subject=`Mise en service — plomberie${(kind!=="dossier"?P:S[0]).repere&&(kind!=="dossier"||S.length===1)?" ("+(kind!=="dossier"?P:S[0]).repere+")":""}${C.nom?" — "+C.nom:""}`}
-    const body=`Bonjour,\n\nVeuillez trouver ci-joint ${what}.\n\n${tousPb?"":"Nous vous rappelons que l'entretien de votre pompe à chaleur est obligatoire tous les deux ans. "}Conservez ces documents : ils vous seront demandés en cas de garantie.\n\nCordialement,${sig?"\n"+sig:""}`;
+    const lst=kind==="dossier"?S:[P],tousCh=lst.every(p=>isCh(p.type)),aCh=lst.some(p=>isCh(p.type)),aPacs=lst.some(p=>!isCh(p.type)&&!isPb(p));
+    if(tousCh)what=what.replace(/vos (\d+) pompes à chaleur/g,"vos $1 chaudières").replace(/un PDF par pompe à chaleur/,"un PDF par chaudière").replace(/votre pompe à chaleur/,"votre chaudière");
+    const rappel=(aPacs?"Nous vous rappelons que l'entretien de votre pompe à chaleur est obligatoire tous les deux ans. ":"")+(aCh?"Nous vous rappelons que l'entretien de votre chaudière est obligatoire tous les ans, ainsi que le ramonage du conduit selon le règlement local. ":"");
+    const body=`Bonjour,\n\nVeuillez trouver ci-joint ${what}.\n\n${tousPb?"":rappel}Conservez ces documents : ils vous seront demandés en cas de garantie.\n\nCordialement,${sig?"\n"+sig:""}`;
     const mail={to:C.clientMail?[C.clientMail.trim()]:[],subject,body};
     await offrir(files||[{name,blob}],mode,mail)}
   catch(e){console.error(e);toast("La création du PDF a échoué.")}finally{busy=false}}
@@ -1201,7 +1305,11 @@ function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M={...P.mes,traitP
   D.repere(P);
   D.h2("Client et installation");
   D.kv([["Client",C.clientNom],["Téléphone",C.clientTel],["Adresse",C.clientAdr],["Mail",C.clientMail],["Installation",C.siteAdr||C.clientAdr],["Chantier",C.nom],["Technicien",T?T.nom:""],["Date",fmtDate(P.date)]].filter(([k,v])=>v));
-  if(!isPb(P)){D.h2("Équipement");
+  if(isCh(P.type)){D.h2("Chaudière");const TECH={cond:"Condensation",bt:"Basse température",std:"Standard"};
+    const c=[["Marque / modèle",pacModel(P)],["Puissance",P.puis?P.puis+" kW":""],["Référence",P.modUE],["N° de série",P.serUE],["Technologie",TECH[P.chTech]||""],["Énergie",P.mes.chEnergie],["Fumées",P.mes.chConduit],["Emplacement",P.locUE]].filter(([k,v])=>String(v||"").trim());
+    const rowsC=[];for(let i=0;i<c.length;i+=2)rowsC.push([...c[i],...(c[i+1]||["",""])]);
+    if(rowsC.length)D.table([{t:"",w:32},{t:"",w:59},{t:"",w:32},{t:"",w:59}],rowsC.map(r=>({cells:r,bold:[1,0,1,0],colors:[GR,null,GR,null]})),{noHead:1,fs:8.4})}
+  if(!isPb(P)&&!isCh(P.type)){D.h2("Équipement");
   if(P.type==="aax")syncUI(P);const UI=P.type==="aax"?P.uis:[];
   const rows=[["Marque / gamme",pacModel(P),"Puissance",P.puis?P.puis+" kW":""],
     ["Unité extérieure",P.modUE||"-","N° de série UE",P.serUE||"-"],
@@ -1217,11 +1325,11 @@ function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M={...P.mes,traitP
     const filled=its.filter(i=>M[i.f]!==undefined&&M[i.f]!==null&&String(M[i.f]).trim()!=="");if(!filled.length)continue;
     D.h2(s.t);
     const rs=filled.map(i=>{const v=M[i.f];return{cells:[i.l,valTxt(M,i)],colors:[null,v==="ok"?OKC:v==="nc"?BADC:null]}});
-    if(s.rel&&isEau(P.type)&&num(M.tdep)&&num(M.tret))rs.push({cells:["Écart départ / retour",fr(num(M.tdep)-num(M.tret),1)+" K"],bold:[0,1]});
+    if((s.rel||s.id==="chFonct")&&isHydro(P.type)&&num(M.tdep)&&num(M.tret))rs.push({cells:["Écart départ / retour",fr(num(M.tdep)-num(M.tret),1)+" K"],bold:[0,1]});
     if(s.rel&&isAir(P.type)&&num(M.tsouf)&&num(M.trep))rs.push({cells:["Écart soufflage / reprise",fr(Math.abs(num(M.tsouf)-num(M.trep)),1)+" K"],bold:[0,1]});
     D.table([{t:"Point de contrôle",w:128},{t:"Résultat",w:54}],rs,{fs:8.4})}
   const rads=(M.rads||[]).filter(r=>String(r.lieu||"").trim()||String(r.t||"").trim());
-  if(isEau(P.type)&&rads.length){D.h2("Températures des radiateurs");
+  if(isHydro(P.type)&&rads.length){D.h2("Températures des radiateurs");
     D.table([{t:"Emplacement",w:128},{t:"Température",w:54}],rads.map(r=>({cells:[r.lieu||"-",String(r.t||"").trim()?String(r.t).trim()+" °C":"-"]})),{fs:8.4});
     const rph=(M.rads||[]).filter(r=>(r.ph||[]).length);
     if(rph.length){D.h2("Photos des radiateurs");M.rads.forEach((r,j)=>{if(!(r.ph||[]).length)return;D.need(52);D.para(radName(r,j),8.6,"bold",GR);D.photos(r.ph,57,45)})}}
