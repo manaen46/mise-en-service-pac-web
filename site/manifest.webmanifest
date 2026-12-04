@@ -1,7 +1,7 @@
 {
   "name": "Mise en Service PAC",
   "short_name": "MES PAC",
-  "description": "Mises en service de pompes à chaleur et de climatisations : contrôles, relevés, photos, PV et Cerfa 15497.",
+  "description": "Mises en service de pompes à chaleur et de climatisations : contrôles, relevés, photos, rapports et Cerfa 15497.",
   "lang": "fr",
   "start_url": "./index.html",
   "scope": "./",

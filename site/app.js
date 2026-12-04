@@ -222,7 +222,7 @@ function tranche(p){const f=famOf(p);
 const FREQ=[null,[12,24],[6,12],[3,6]];
 function freqTxt(p){const t=tranche(p);if(t===null)return"Fluide non concerné par le contrôle périodique";if(t===0)return"Sous le seuil : pas de contrôle d'étanchéité périodique";const d=p.cerfa.detAuto==="oui";return`Contrôle d'étanchéité tous les ${FREQ[t][d?1:0]} mois`}
 function chargedAuto(p){/* quantité chargée par défaut = charge complémentaire, en fluide vierge */return p.cerfa.A!==""?p.cerfa.A:(num(p.chargeComp)?String(p.chargeComp):"")}
-/* Signature du technicien d'une PAC : celle faite sur la PAC, sinon « ma signature » des Réglages, mise d'office sur le PV et le Cerfa.
+/* Signature du technicien d'une PAC : celle faite sur la PAC, sinon « ma signature » des Réglages, mise d'office sur le rapport et le Cerfa.
    Ma signature n'est pas mise sous le nom d'un autre technicien : seulement si la PAC n'a pas de technicien, s'il n'y en a qu'un, ou si c'est celui par défaut. */
 const sigMienne=p=>!!CFG.sigTech&&(!p.tech||CFG.techs.length<2||p.tech===CFG.defTech);
 const sigT=p=>p.sig.tech||(sigMienne(p)?CFG.sigTech:null);
@@ -235,7 +235,7 @@ const trProd=p=>String(p.mes.traitProd||"").trim()||(trAuto(p)?String(CFG.trait.
 const trPhotos=p=>(p.photos.traitEau||[]).length?p.photos.traitEau:trAuto(p)?CFG.trait.ph||[]:[];
 const phPDF=(p,f)=>f==="traitEau"?trPhotos(p):p.photos[f]||[];
 /* Documents du produit de traitement (PDF ou Word) : ceux de la PAC, sinon ceux des Réglages (PAC air/eau).
-   Un PDF est ajouté à la fin du PV (mêmes pages) ; un Word part en pièce jointe à côté du PV. */
+   Un PDF est ajouté à la fin du rapport (mêmes pages) ; un Word part en pièce jointe à côté du rapport. */
 const trDocs=p=>(p.mes.traitDocs||[]).length?p.mes.traitDocs:trAuto(p)?CFG.trait.docs||[]:[];
 const aReglTrait=()=>!!(String(CFG.trait.nom||"").trim()||(CFG.trait.ph||[]).length||(CFG.trait.docs||[]).length);
 const DOC_TYPES={"application/pdf":"pdf","application/msword":"doc","application/vnd.openxmlformats-officedocument.wordprocessingml.document":"docx"};
@@ -359,7 +359,7 @@ function dos(){if(!DOS||DOS.c!==C.id)DOS={c:C.id,off:new Set(),sep:false};for(co
 const dosSel=()=>{const d=dos();return C.pacs.filter(p=>!d.off.has(p.id))};
 function dosBox(){const d=dos(),n=C.pacs.length,k=dosSel().length,sep=d.sep&&k>1;
   const resume=!k?"Coche au moins une installation.":`${k===n?(n>1?`Les ${n} installations`:"L'installation"):`${k} installation${k>1?"s":""} sur ${n}`} · ${sep?`${k} PDF séparés (un par installation)`:"un seul PDF"}`;
-  return`<div class="export" id="dosBox"><span class="label">Dossier du chantier</span><span class="hint">PV de mise en service et Cerfa${n>1?" des installations cochées":""}.</span>
+  return`<div class="export" id="dosBox"><span class="label">Dossier du chantier</span><span class="hint">Rapport de mise en service et Cerfa${n>1?" des installations cochées":""}.</span>
    ${n>1?`<div class="dospacs">${C.pacs.map((p,i)=>`<label class="check" style="font-weight:500"><input type="checkbox" data-act="dosPac" data-id="${p.id}" ${d.off.has(p.id)?"":"checked"} style="accent-color:var(--accent)"> <span>${i+1}. ${esc(pacName(p,i))} <small style="color:var(--muted);font-weight:400">· ${esc(pacModel(p))}</small></span></label>`).join("")}</div>
     <div class="actions"><button class="btn sm" type="button" data-act="dosTous">${k===n?"Tout décocher":"Tout cocher"}</button></div>
     <div class="radios"><button type="button" class="${d.sep?"":"on"}" data-act="dosSep" data-v="">Un seul PDF</button><button type="button" class="${d.sep?"on":""}" data-act="dosSep" data-v="1">Un PDF par installation</button></div>`:""}
@@ -374,12 +374,12 @@ function renderCfg(){
   $("app").innerHTML=`
   <h2 class="sec">Mon entreprise (opérateur)</h2>
   <div class="box"><div class="grid2">${fld(E,"nom","Raison sociale","text",{full:1})}${fld(E,"adresse","Adresse","text",{full:1})}${fld(E,"siret","SIRET","text")}${fld(E,"attCap","N° d'attestation de capacité","text",{upper:1})}${fld(E,"tel","Téléphone","tel")}${fld(E,"mail","Mail","email")}</div>
-   <span class="hint">Repris dans le cadre 1 du Cerfa et en tête des PV.</span>
+   <span class="hint">Repris dans le cadre 1 du Cerfa et en tête des rapports.</span>
    <span class="label">Logo de l'entreprise</span>
    ${logoBox(logo(),"Logo de l'entreprise","ent")}
-   <span class="hint">Une image de ta galerie (PNG ou JPEG). Il s'affiche sur l'accueil et en tête des PV et des fiches d'intervention. Tu peux le changer ou le retirer à tout moment.</span></div>
+   <span class="hint">Une image de ta galerie (PNG ou JPEG). Il s'affiche sur l'accueil et en tête des rapports et des fiches d'intervention. Tu peux le changer ou le retirer à tout moment.</span></div>
   <h2 class="sec">Techniciens <span class="n">${CFG.techs.length}</span></h2>
-  <div class="list">${CFG.techs.map(t=>`<button class="card" type="button" data-act="openTech" data-id="${t.id}"><div class="m"><b>${esc(t.nom||"Sans nom")}${CFG.defTech===t.id?" · par défaut":""}</b><span>${esc(t.attApt?"Attestation d'aptitude : "+t.attApt:"Attestation d'aptitude à renseigner")}</span></div></button>`).join("")||`<span class="hint">Ajoute-toi : ton nom apparaîtra sur les PV et dans la case signature du Cerfa.</span>`}</div>
+  <div class="list">${CFG.techs.map(t=>`<button class="card" type="button" data-act="openTech" data-id="${t.id}"><div class="m"><b>${esc(t.nom||"Sans nom")}${CFG.defTech===t.id?" · par défaut":""}</b><span>${esc(t.attApt?"Attestation d'aptitude : "+t.attApt:"Attestation d'aptitude à renseigner")}</span></div></button>`).join("")||`<span class="hint">Ajoute-toi : ton nom apparaîtra sur les rapports et dans la case signature du Cerfa.</span>`}</div>
   <button class="btn" type="button" data-act="newTech">+ Technicien</button>
   <h2 class="sec">Détecteurs de fuites <span class="n">${CFG.dets.length}</span></h2>
   <div class="list">${CFG.dets.map(d=>{const late=d.ctrl&&d.ctrl<addYears(today(),-1);return`<button class="card" type="button" data-act="openDet" data-id="${d.id}"><div class="m"><b>${esc([d.marque,d.modele].filter(Boolean).join(" ")||"Détecteur")}${CFG.defDet===d.id?" · par défaut":""}</b><span>${esc(d.serie?"N° "+d.serie:"N° de série à renseigner")}</span>
@@ -389,10 +389,10 @@ function renderCfg(){
   <div class="box">${fld(CFG.trait,"nom","Nom du produit","text",{full:1,ph:"Ex. : inhibiteur de corrosion, désembouant…"})}
    <span class="label">Photos du produit</span>${photoRow(CFG.trait,"ph")}
    <span class="label">Documents du produit (fiche technique, fiche de sécurité…)</span>${docRow(CFG.trait,"docs")}
-   <span class="hint">Mis automatiquement sur chaque PAC air/eau (contrôles, PV, photos et documents) : plus besoin de le refaire. Un PDF est ajouté à la fin du PV ; un Word part en pièce jointe avec le PV. Tu peux toujours mettre un autre produit ou d'autres photos sur une PAC.</span></div>
+   <span class="hint">Mis automatiquement sur chaque PAC air/eau (contrôles, rapport, photos et documents) : plus besoin de le refaire. Un PDF est ajouté à la fin du rapport ; un Word part en pièce jointe avec le rapport. Tu peux toujours mettre un autre produit ou d'autres photos sur une PAC.</span></div>
   <h2 class="sec">Ma signature</h2>
   <div class="box sigbox"><div class="sigimg" data-act="padTechCfg">${CFG.sigTech?`<img src="${CFG.sigTech}" alt="Signature">`:"Touche pour signer"}</div>
-   <span class="hint">Mise automatiquement sur le PV et le Cerfa de chaque PAC : plus besoin de re-signer. Tu peux toujours signer à la main sur une PAC.</span>${CFG.sigTech?`<button class="btn sm danger" type="button" data-act="delSigCfg">Effacer ma signature</button>`:""}</div>
+   <span class="hint">Mise automatiquement sur le rapport et le Cerfa de chaque PAC : plus besoin de re-signer. Tu peux toujours signer à la main sur une PAC.</span>${CFG.sigTech?`<button class="btn sm danger" type="button" data-act="delSigCfg">Effacer ma signature</button>`:""}</div>
   ${codesBox()}
   <p class="hint" style="text-align:center;margin-top:18px">${NATIVE&&NATIVE.version?`Appli Android version ${esc(String(NATIVE.version()))}`:"Version web"}</p>`}
 function addYears(d,n){const x=new Date(d+"T12:00:00");x.setFullYear(x.getFullYear()+n);return x.toISOString().slice(0,10)}
@@ -410,7 +410,7 @@ function renderChantier(){
     ${fld(C,"clientSiret","SIRET (si société)","text")}</div>
    <span class="label" style="margin-top:10px">Logo du client</span>
    ${logoBox(logoClient(),"Logo du client","client")}
-   <span class="hint">Facultatif. Il s'affiche en tête des PV de ce chantier, à côté du logo de ton entreprise, et dans le cadre « Détenteur » du Cerfa.</span></details>
+   <span class="hint">Facultatif. Il s'affiche en tête des rapports de ce chantier, à côté du logo de ton entreprise, et dans le cadre « Détenteur » du Cerfa.</span></details>
   <h2 class="sec">Installations <span class="n">${C.pacs.length?`${nOk}/${C.pacs.length} terminée${nOk>1?"s":""}`:""}</span></h2>
   <div class="list">${C.pacs.map((p,i)=>{const s=status(p);return`<button class="card" type="button" data-act="openPac" data-id="${p.id}">
     <div class="num" style="${s.ok?"background:var(--ok);color:#fff":""}">${i+1}</div>
@@ -479,7 +479,7 @@ function tabMes(P){const M=P.mes;
     const nums=its.filter(i=>!i.k&&!i.bloc).map(i=>i.s?`<div class="f full"><span class="label">${esc(i.l)}</span>${radios(M,i.f,i.s.map(x=>[x,x]))}</div>`:fld(M,i.f,esc(i.l),i.n?"num":"text",{u:i.u,ph:i.ph})).join("");
     return`<details class="sec" open><summary>${esc(s.t)}<span class="n">${k.length?`${d}/${k.length}`:""}</span></summary>
      <div class="box">${s.rel?ecranBar(P):""}${cks?`<div>${cks}</div>`:""}${nums?`<div class="nrow">${nums}</div>`:""}
-     ${s.id==="hydro"&&aReglTrait()?`<div class="trreg">${M.traitNon?`<span class="hint">Produit de traitement des Réglages <b>retiré</b> de cette installation : ni nom, ni photos, ni documents sur le PV.</span><button class="btn sm" type="button" data-act="traitNon" data-v="">Remettre le produit des Réglages</button>`
+     ${s.id==="hydro"&&aReglTrait()?`<div class="trreg">${M.traitNon?`<span class="hint">Produit de traitement des Réglages <b>retiré</b> de cette installation : ni nom, ni photos, ni documents sur le rapport.</span><button class="btn sm" type="button" data-act="traitNon" data-v="">Remettre le produit des Réglages</button>`
        :aPac(P)?`<button class="btn sm" type="button" data-act="traitNon" data-v="1">Pas de traitement sur cette installation</button>`
        :`<span class="hint">Pas encore de PAC renseignée (n° de série ou référence de l'unité extérieure) : le produit des Réglages n'est pas mis sur cette installation.</span>`}</div>`:""}
      ${s.id==="hydro"?`<div class="nrow">${fld(M,"traitProd","Traitement de l'eau : nom du produit","text",{full:1,ph:CFG.trait.nom||"Ex. : inhibiteur, désembouant, antigel…"})}</div>
@@ -488,7 +488,7 @@ function tabMes(P){const M=P.mes;
       ${!(P.photos.traitEau||[]).length&&(CFG.trait.ph||[]).length&&trAuto(P)?`<span class="hint">Photos des Réglages, mises automatiquement :</span><div class="photos">${CFG.trait.ph.map(x=>`<div class="th"><img src="${x.img}" alt=""></div>`).join("")}</div><span class="hint">Ajoute des photos ici pour les remplacer sur cette PAC.</span>`
        :`<span class="hint">Bidon, étiquette du produit, étiquette posée sur le réseau.</span>`}</div>
       <div><span class="label">Documents du produit (PDF ou Word)</span>${docRow(M,"traitDocs")}
-      ${!(M.traitDocs||[]).length&&(CFG.trait.docs||[]).length&&trAuto(P)?`<span class="hint">Documents des Réglages, joints automatiquement : ${esc(CFG.trait.docs.map(d=>d.nom).join(", "))}. Joins-en ici pour les remplacer sur cette PAC.</span>`:`<span class="hint">Un PDF est ajouté à la fin du PV ; un Word part en pièce jointe avec le PV.</span>`}</div>`:""}
+      ${!(M.traitDocs||[]).length&&(CFG.trait.docs||[]).length&&trAuto(P)?`<span class="hint">Documents des Réglages, joints automatiquement : ${esc(CFG.trait.docs.map(d=>d.nom).join(", "))}. Joins-en ici pour les remplacer sur cette PAC.</span>`:`<span class="hint">Un PDF est ajouté à la fin du rapport ; un Word part en pièce jointe avec le rapport.</span>`}</div>`:""}
      ${k.length&&d<k.length?`<button class="btn sm" type="button" data-act="allOk" data-s="${s.id}">Tout le reste OK</button>`:""}</div></details>${s.rel&&isEau(P.type)?radBox(P):""}`}).join("");
   const nc=SECTIONS.flatMap(s=>secItems(s,P.type)).filter(i=>i.k&&M[i.f]==="nc");
   return`${nc.length?`<div class="note bad"><b>${nc.length} point${nc.length>1?"s":""} non conforme${nc.length>1?"s":""}</b> : ${esc(nc.map(i=>i.l).join(" ; "))}. Précise-les dans les observations.</div>`:""}
@@ -583,7 +583,7 @@ function tabSign(P){const S=P.sig,T=tech(P.tech);
   <h2 class="sec">Signatures</h2>
   <div class="box sigbox"><span class="label">Technicien${T?" — "+esc(T.nom):""}</span>
    <div class="sigimg" data-act="pad" data-k="tech">${sigT(P)?`<img src="${sigT(P)}" alt="Signature du technicien">`:"Touche pour signer"}</div>
-   ${!S.tech&&sigT(P)?`<span class="hint">Ma signature enregistrée : mise automatiquement sur le PV et le Cerfa. Touche le cadre pour signer autrement sur cette PAC.</span>`:""}
+   ${!S.tech&&sigT(P)?`<span class="hint">Ma signature enregistrée : mise automatiquement sur le rapport et le Cerfa. Touche le cadre pour signer autrement sur cette PAC.</span>`:""}
    <div class="actions">${CFG.sigTech&&S.tech!==CFG.sigTech&&(S.tech||!sigMienne(P))?`<button class="btn sm" type="button" data-act="useMySig">Utiliser ma signature enregistrée</button>`:""}${S.tech?`<button class="btn sm danger" type="button" data-act="clearSig" data-k="tech">Effacer</button>`:""}</div></div>
   <div class="box sigbox"><span class="label">Client / détenteur</span>
    <div class="grid2">${fld(S,"clientNom","Nom du signataire","text",{ph:C.clientNom})}${fld(S,"clientQual","Qualité","text")}</div>
@@ -592,9 +592,9 @@ function tabSign(P){const S=P.sig,T=tech(P.tech);
 function tabDocs(P){const s=status(P);
   const box=(k,t,d)=>`<div class="export"><span class="label">${t}</span><span class="hint">${d}</span><div class="actions"><button class="btn primary wide" type="button" data-act="exp" data-k="${k}" data-m="mail">Envoyer par mail</button><button class="btn wide" type="button" data-act="exp" data-k="${k}" data-m="save">Enregistrer</button><button class="btn wide" type="button" data-act="exp" data-k="${k}" data-m="share">Partager…</button></div></div>`;
   return`${s.ok?`<div class="note"><b>Mise en service complète.</b></div>`:`<div class="note warn"><b>Encore à faire :</b> ${esc(s.miss.join(", "))}. Tu peux quand même sortir les documents.</div>`}
-  ${box("pv","PV de mise en service",isPb(P)?"Plomberie, ballon, points d'eau, équipements posés, photos et signatures.":"Contrôles, relevés, réglages, photos des unités et signatures.")}
+  ${box("pv","Rapport de mise en service",isPb(P)?"Plomberie, ballon, points d'eau, équipements posés, photos et signatures.":"Contrôles, relevés, réglages, photos des unités et signatures.")}
   ${P.cerfaOn&&!isPb(P)?box("cerfa","Fiche d'intervention Cerfa 15497*04","Cadres 1 à 14 et signatures opérateur / détenteur."):""}
-  ${P.cerfaOn&&!isPb(P)?box("both","PV + Cerfa en un seul PDF","Les deux documents à la suite."):""}
+  ${P.cerfaOn&&!isPb(P)?box("both","Rapport + Cerfa en un seul PDF","Les deux documents à la suite."):""}
   <span class="hint">${C.clientMail?`Le mail est pré-adressé à ${esc(C.clientMail)}.`:"Ajoute le mail du client sur la page du chantier pour qu'il soit pré-rempli."}</span>`}
 
 /* ---------------- Panneaux (technicien, détecteur, signature) ---------------- */
@@ -661,7 +661,7 @@ function padImage(){const c=$("pad"),x=c.getContext("2d"),d=x.getImageData(0,0,c
 /* ---------------- Photos ---------------- */
 let phTarget=null;
 /* Date de prise de vue : lue dans la photo (Exif, « DateTimeOriginal » de l'appareil), sinon date du fichier.
-   Gardée avec la photo (d, en millisecondes) et imprimée sous la photo sur le PV : preuve de la date de pose. */
+   Gardée avec la photo (d, en millisecondes) et imprimée sous la photo sur le rapport : preuve de la date de pose. */
 async function dateDe(file){try{const b=new DataView(await file.slice(0,262144).arrayBuffer());
     if(b.getUint16(0)===0xFFD8){let o=2;while(o+4<b.byteLength){const m=b.getUint16(o),l=b.getUint16(o+2);
       if(m===0xFFE1&&b.getUint32(o+4)===0x45786966){const t=o+10,le=b.getUint16(t)===0x4949,u16=x=>b.getUint16(x,le),u32=x=>b.getUint32(x,le);
@@ -1075,18 +1075,18 @@ async function exportDoc(kind,mode){if(busy)return;if(!window.jspdf){toast("Le m
   try{await flush();const P=curPac();let blob,name,subject,what,files=null;
     const S=kind==="dossier"?dosSel():[];if(kind==="dossier"&&!S.length){toast("Coche au moins une installation.");return}
     const sig=[tech((P||S[0]||C.pacs[0]||{}).tech)?.nom,CFG.ent.nom,CFG.ent.tel].filter(Boolean).join("\n");
-    if(kind==="dossier"){const n=S.length,tout=n===C.pacs.length,un=n===1?S[0]:null,docs=S.some(p=>p.cerfaOn)?"procès-verbaux et fiches d'intervention":"procès-verbaux";
+    if(kind==="dossier"){const n=S.length,tout=n===C.pacs.length,un=n===1?S[0]:null,docs=S.some(p=>p.cerfaOn)?"rapports et fiches d'intervention":"rapports";
       subject=un?`Mise en service — ${pacModel(un)}${un.repere?" ("+un.repere+")":""}${C.nom?" — "+C.nom:""}`:`Mise en service de vos pompes à chaleur${C.nom?" — "+C.nom:""}`;
       if(dos().sep&&n>1){
         /* un PDF par PAC : le numéro de la PAC dans le nom évite deux fichiers du même nom */
         files=S.map(p=>{const D=newDoc();drawPV(D,p);if(p.cerfaOn&&!isPb(p))drawCerfa(D,p);return{name:fname("mise-en-service","pdf","pac"+String(C.pacs.indexOf(p)+1).padStart(2,"0")+"-"+slug(pacName(p))+"-"+(p.date||today())),blob:D.finish()}});
         what=`les dossiers de mise en service de vos ${n} pompes à chaleur (${docs}, un PDF par pompe à chaleur)`}
       else{blob=buildDossier(S);name=fname("dossier-mise-en-service","pdf",tout?"":un?"pac"+String(C.pacs.indexOf(un)+1).padStart(2,"0")+"-"+slug(pacName(un)):n+"-pac");
-        what=un?`le dossier de mise en service de votre pompe à chaleur ${pacModel(un)} (${un.cerfaOn?"procès-verbal et fiche d'intervention":"procès-verbal"})`:`le dossier de mise en service de vos ${n} pompes à chaleur (${docs})`}}
+        what=un?`le dossier de mise en service de votre pompe à chaleur ${pacModel(un)} (${un.cerfaOn?"rapport et fiche d'intervention":"rapport"})`:`le dossier de mise en service de vos ${n} pompes à chaleur (${docs})`}}
     else{if(isPb(P)&&kind!=="pv")kind="pv";const D=newDoc();if(kind!=="cerfa")drawPV(D,P);if(kind!=="pv")drawCerfa(D,P);blob=D.finish();
-      const base={pv:"pv-mise-en-service",cerfa:"cerfa-15497",both:"mise-en-service"}[kind];name=fname(base,"pdf",slug(pacName(P))+"-"+(P.date||today()));
-      subject=`${{pv:"PV de mise en service",cerfa:"Fiche d'intervention fluides frigorigènes",both:"Mise en service"}[kind]} — ${pacModel(P)}${P.repere?" ("+P.repere+")":""}`;
-      what={pv:"le procès-verbal de mise en service",cerfa:"la fiche d'intervention (Cerfa 15497*04)",both:"le procès-verbal de mise en service et la fiche d'intervention (Cerfa 15497*04)"}[kind]+` de votre pompe à chaleur ${pacModel(P)}`}
+      const base={pv:"rapport-mise-en-service",cerfa:"cerfa-15497",both:"mise-en-service"}[kind];name=fname(base,"pdf",slug(pacName(P))+"-"+(P.date||today()));
+      subject=`${{pv:"Rapport de mise en service",cerfa:"Fiche d'intervention fluides frigorigènes",both:"Mise en service"}[kind]} — ${pacModel(P)}${P.repere?" ("+P.repere+")":""}`;
+      what={pv:"le rapport de mise en service",cerfa:"la fiche d'intervention (Cerfa 15497*04)",both:"le rapport de mise en service et la fiche d'intervention (Cerfa 15497*04)"}[kind]+` de votre pompe à chaleur ${pacModel(P)}`}
     /* documents du traitement de l'eau : PDF collés à la fin, Word en pièces jointes */
     if(kind!=="cerfa"){const pacs=kind==="dossier"?S:[P],extra=[];
       if(files)for(const [j,fo] of files.entries()){const r=await joindre(fo.blob,[pacs[j]]);fo.blob=r.blob;extra.push(...r.extra)}
@@ -1095,7 +1095,7 @@ async function exportDoc(kind,mode){if(busy)return;if(!window.jspdf){toast("Le m
       if(ex.length){files=(files||[{name,blob}]).concat(ex.map(d=>({name:d.nom.replace(/[^\w.\- ]+/g,"_")||("document."+docExt(d)),blob:docBlob(d)})));what+=` ainsi que ${ex.length>1?"les documents":"le document"} du produit de traitement de l'eau`}}
     /* plomberie seule : on ne parle pas de pompe à chaleur */
     const tousPb=(kind==="dossier"?S:[P]).every(isPb);
-    if(tousPb){what=kind==="dossier"&&S.length>1?`les procès-verbaux de mise en service de vos ${S.length} installations de plomberie`:`le procès-verbal de mise en service de votre installation de plomberie`;
+    if(tousPb){what=kind==="dossier"&&S.length>1?`les rapports de mise en service de vos ${S.length} installations de plomberie`:`le rapport de mise en service de votre installation de plomberie`;
       subject=`Mise en service — plomberie${(kind!=="dossier"?P:S[0]).repere&&(kind!=="dossier"||S.length===1)?" ("+(kind!=="dossier"?P:S[0]).repere+")":""}${C.nom?" — "+C.nom:""}`}
     const body=`Bonjour,\n\nVeuillez trouver ci-joint ${what}.\n\n${tousPb?"":"Nous vous rappelons que l'entretien de votre pompe à chaleur est obligatoire tous les deux ans. "}Conservez ces documents : ils vous seront demandés en cas de garantie.\n\nCordialement,${sig?"\n"+sig:""}`;
     const mail={to:C.clientMail?[C.clientMail.trim()]:[],subject,body};
@@ -1124,7 +1124,7 @@ function newDoc(){
     doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(11);doc.text(txt(D.title),D.M,7);
     doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.text(txt(D.subtitle),D.M,12.2);
     /* logos à droite, chacun sur un fond blanc (lisible quel que soit le logo) : celui de l'entreprise au bord, celui du client
-       à sa gauche sur les PV. Leur largeur est limitée à la place laissée par les textes ; sans place, ils ne sont pas mis. */
+       à sa gauche sur les rapports. Leur largeur est limitée à la place laissée par les textes ; sans place, ils ne sont pas mis. */
     let xr=210-D.M;const LG=[logo(),D.logoClient].filter(Boolean);
     if(LG.length){const larg=(t,gras,fs)=>{doc.setFont("helvetica",gras?"bold":"normal");doc.setFontSize(fs);return t?doc.getTextWidth(txt(t)):0};
       const libre=Math.min(210-2*D.M-larg(D.title,1,11)-larg(D.right,1,9),210-2*D.M-larg(D.subtitle,0,8.5)-larg(D.right2,0,8.5))-12;
@@ -1137,7 +1137,7 @@ function newDoc(){
     if(D.right){doc.setFont("helvetica","bold");doc.setFontSize(9);doc.text(txt(D.right),xr,7,{align:"right"})}
     if(D.right2){doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.text(txt(D.right2),xr,12.2,{align:"right"})}
     doc.setTextColor(...DK);D.y=23};
-  /* logoClient : logo du client à mettre dans l'en-tête de la partie en cours (les PV) */
+  /* logoClient : logo du client à mettre dans l'en-tête de la partie en cours (les rapports) */
   D.logoClient=null;
   D.section=(title,subtitle,right,right2,foot)=>{D.title=title;D.subtitle=subtitle;D.right=right||"";D.right2=right2||"";if(D.started){doc.addPage()}D.started=true;D.pageFoot[doc.getNumberOfPages()]=foot||"";D.head()};
   D.pageFoot={};
@@ -1191,12 +1191,12 @@ function newDoc(){
     return doc.output("blob")};
   return D}
 
-/* ----- PV de mise en service ----- */
-/* valeur d'un point de contrôle telle qu'elle s'écrit sur le PV (nombres avec la virgule française) */
+/* ----- Rapport de mise en service ----- */
+/* valeur d'un point de contrôle telle qu'elle s'écrit sur le rapport (nombres avec la virgule française) */
 function valTxt(M,i){let v=M[i.f];if(i.k)return v?VAL[v]:"-";if(v===undefined||v==="")return"-";if(i.n)v=String(v).trim().replace(".",",");return i.u?`${v} ${i.u}`:String(v)}
 function drawPV(D,P){const doc=D.doc,E=CFG.ent,T=tech(P.tech),M={...P.mes,traitProd:trProd(P)};
   D.logoClient=logoClient();
-  D.section(isPb(P)?"PROCES-VERBAL DE MISE EN SERVICE - PLOMBERIE":"PROCES-VERBAL DE MISE EN SERVICE",isPb(P)?`Plomberie${P.repere?" - "+P.repere:""}`:`${pacModel(P)} - ${TYPES[P.type]}${P.repere?" - "+P.repere:""}`,E.nom,P.date?"Mise en service du "+fmtDate(P.date):"",
+  D.section(isPb(P)?"RAPPORT DE MISE EN SERVICE - PLOMBERIE":"RAPPORT DE MISE EN SERVICE",isPb(P)?`Plomberie${P.repere?" - "+P.repere:""}`:`${pacModel(P)} - ${TYPES[P.type]}${P.repere?" - "+P.repere:""}`,E.nom,P.date?"Mise en service du "+fmtDate(P.date):"",
     [E.nom,E.adresse,E.tel,E.siret?"SIRET "+E.siret:""].filter(Boolean).join(" - "));
   D.repere(P);
   D.h2("Client et installation");
