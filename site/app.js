@@ -225,12 +225,17 @@ function chargedAuto(p){/* quantité chargée par défaut = charge complémentai
 const sigMienne=p=>!!CFG.sigTech&&(!p.tech||CFG.techs.length<2||p.tech===CFG.defTech);
 const sigT=p=>p.sig.tech||(sigMienne(p)?CFG.sigTech:null);
 /* Produit de traitement de l'eau : celui saisi sur la PAC, sinon celui des Réglages (nom et photos), mis d'office sur les PAC à eau. */
-const trProd=p=>String(p.mes.traitProd||"").trim()||(isEau(p.type)?String(CFG.trait.nom||"").trim():"");
-const trPhotos=p=>(p.photos.traitEau||[]).length?p.photos.traitEau:isEau(p.type)?CFG.trait.ph||[]:[];
+/* Le produit des Réglages n'est mis que sur une installation avec une PAC air/eau renseignée (n° de série ou référence
+   de l'unité extérieure), et pas si on l'a retiré sur cette installation (logement sans chauffage, plomberie seule…). */
+const aPac=p=>!!(String(p.serUE||"").trim()||String(p.modUE||"").trim());
+const trAuto=p=>isEau(p.type)&&!p.mes.traitNon&&aPac(p);
+const trProd=p=>String(p.mes.traitProd||"").trim()||(trAuto(p)?String(CFG.trait.nom||"").trim():"");
+const trPhotos=p=>(p.photos.traitEau||[]).length?p.photos.traitEau:trAuto(p)?CFG.trait.ph||[]:[];
 const phPDF=(p,f)=>f==="traitEau"?trPhotos(p):p.photos[f]||[];
 /* Documents du produit de traitement (PDF ou Word) : ceux de la PAC, sinon ceux des Réglages (PAC air/eau).
    Un PDF est ajouté à la fin du PV (mêmes pages) ; un Word part en pièce jointe à côté du PV. */
-const trDocs=p=>(p.mes.traitDocs||[]).length?p.mes.traitDocs:isEau(p.type)?CFG.trait.docs||[]:[];
+const trDocs=p=>(p.mes.traitDocs||[]).length?p.mes.traitDocs:trAuto(p)?CFG.trait.docs||[]:[];
+const aReglTrait=()=>!!(String(CFG.trait.nom||"").trim()||(CFG.trait.ph||[]).length||(CFG.trait.docs||[]).length);
 const DOC_TYPES={"application/pdf":"pdf","application/msword":"doc","application/vnd.openxmlformats-officedocument.wordprocessingml.document":"docx"};
 const docExt=d=>DOC_TYPES[d.mime]||"pdf",estPdf=d=>d.mime==="application/pdf";
 const docOk=d=>d&&typeof d==="object"&&DOC_TYPES[d.mime]&&typeof d.data==="string"&&d.data.startsWith("data:"+d.mime+";base64,")&&typeof d.nom==="string";
@@ -465,13 +470,16 @@ function tabMes(P){const M=P.mes;
     const nums=its.filter(i=>!i.k&&!i.bloc).map(i=>i.s?`<div class="f full"><span class="label">${esc(i.l)}</span>${radios(M,i.f,i.s.map(x=>[x,x]))}</div>`:fld(M,i.f,esc(i.l),i.n?"num":"text",{u:i.u,ph:i.ph})).join("");
     return`<details class="sec" open><summary>${esc(s.t)}<span class="n">${k.length?`${d}/${k.length}`:""}</span></summary>
      <div class="box">${s.rel?ecranBar(P):""}${cks?`<div>${cks}</div>`:""}${nums?`<div class="nrow">${nums}</div>`:""}
+     ${s.id==="hydro"&&aReglTrait()?`<div class="trreg">${M.traitNon?`<span class="hint">Produit de traitement des Réglages <b>retiré</b> de cette installation : ni nom, ni photos, ni documents sur le PV.</span><button class="btn sm" type="button" data-act="traitNon" data-v="">Remettre le produit des Réglages</button>`
+       :aPac(P)?`<button class="btn sm" type="button" data-act="traitNon" data-v="1">Pas de traitement sur cette installation</button>`
+       :`<span class="hint">Pas encore de PAC renseignée (n° de série ou référence de l'unité extérieure) : le produit des Réglages n'est pas mis sur cette installation.</span>`}</div>`:""}
      ${s.id==="hydro"?`<div class="nrow">${fld(M,"traitProd","Traitement de l'eau : nom du produit","text",{full:1,ph:CFG.trait.nom||"Ex. : inhibiteur, désembouant, antigel…"})}</div>
-      ${!String(M.traitProd||"").trim()&&CFG.trait.nom?`<span class="hint">Produit des Réglages : <b>${esc(CFG.trait.nom)}</b>, mis automatiquement. Écris dans la case pour en mettre un autre sur cette PAC.</span>`:""}
+      ${!String(M.traitProd||"").trim()&&CFG.trait.nom&&trAuto(P)?`<span class="hint">Produit des Réglages : <b>${esc(CFG.trait.nom)}</b>, mis automatiquement. Écris dans la case pour en mettre un autre sur cette PAC.</span>`:""}
       <div><span class="label">Photos du traitement de l'eau</span>${photoRow(P.photos,"traitEau")}
-      ${!(P.photos.traitEau||[]).length&&(CFG.trait.ph||[]).length?`<span class="hint">Photos des Réglages, mises automatiquement :</span><div class="photos">${CFG.trait.ph.map(x=>`<div class="th"><img src="${x.img}" alt=""></div>`).join("")}</div><span class="hint">Ajoute des photos ici pour les remplacer sur cette PAC.</span>`
+      ${!(P.photos.traitEau||[]).length&&(CFG.trait.ph||[]).length&&trAuto(P)?`<span class="hint">Photos des Réglages, mises automatiquement :</span><div class="photos">${CFG.trait.ph.map(x=>`<div class="th"><img src="${x.img}" alt=""></div>`).join("")}</div><span class="hint">Ajoute des photos ici pour les remplacer sur cette PAC.</span>`
        :`<span class="hint">Bidon, étiquette du produit, étiquette posée sur le réseau.</span>`}</div>
       <div><span class="label">Documents du produit (PDF ou Word)</span>${docRow(M,"traitDocs")}
-      ${!(M.traitDocs||[]).length&&(CFG.trait.docs||[]).length?`<span class="hint">Documents des Réglages, joints automatiquement : ${esc(CFG.trait.docs.map(d=>d.nom).join(", "))}. Joins-en ici pour les remplacer sur cette PAC.</span>`:`<span class="hint">Un PDF est ajouté à la fin du PV ; un Word part en pièce jointe avec le PV.</span>`}</div>`:""}
+      ${!(M.traitDocs||[]).length&&(CFG.trait.docs||[]).length&&trAuto(P)?`<span class="hint">Documents des Réglages, joints automatiquement : ${esc(CFG.trait.docs.map(d=>d.nom).join(", "))}. Joins-en ici pour les remplacer sur cette PAC.</span>`:`<span class="hint">Un PDF est ajouté à la fin du PV ; un Word part en pièce jointe avec le PV.</span>`}</div>`:""}
      ${k.length&&d<k.length?`<button class="btn sm" type="button" data-act="allOk" data-s="${s.id}">Tout le reste OK</button>`:""}</div></details>${s.rel&&isEau(P.type)?radBox(P):""}`}).join("");
   const nc=SECTIONS.flatMap(s=>secItems(s,P.type)).filter(i=>i.k&&M[i.f]==="nc");
   return`${nc.length?`<div class="note bad"><b>${nc.length} point${nc.length>1?"s":""} non conforme${nc.length>1?"s":""}</b> : ${esc(nc.map(i=>i.l).join(" ; "))}. Précise-les dans les observations.</div>`:""}
@@ -924,6 +932,7 @@ const ACT={
   /* essais d'eau chaude */
   addEau(){addPt(TE)},delEau(t){delPt(TE,t)},
   /* ballon d'eau chaude : type */
+  traitNon(t){const P=curPac();if(!P)return;P.mes.traitNon=t.dataset.v;save();redessiner();toast(t.dataset.v?"Produit des Réglages retiré de cette installation.":"Produit des Réglages remis sur cette installation.")},
   balType(t){const P=curPac();if(!P)return;P.mes.balType=t.dataset.v;save();redessiner()},
   /* équipements posés */
   addEq(){addPt(TQ)},delEq(t){delPt(TQ,t)},
